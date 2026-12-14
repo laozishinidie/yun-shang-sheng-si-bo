@@ -12,9 +12,12 @@ services:
     # 每 5 分钟探一轮，写 data.json 给 web 读；间隔可改
     command: >
       sh -c "while true; do python3 probe.py config.yaml data.json; sleep 300; done"
+    environment:
+      - REMINDER_STATE_FILE=/app/state/reminder_state.json
     volumes:
       - ./config.yaml:/app/config.yaml:ro
       - ./data.json:/app/data.json
+      - ./probe-state:/app/state
       # SSH 私钥按需挂载（只读），路径与 config.yaml 里 key_path 对应
       # - ~/.ssh:/root/.ssh:ro
     restart: unless-stopped

@@ -3,16 +3,24 @@
 
 读 config.yaml（极简 YAML 子集解析，只支持本项目配置结构），
 逐台 SSH 查 CPU / 内存 / 磁盘 / 开机时长，查不到标记离线，
-账号额度取配置里手动填的值，汇总写出 data.json 供静态页面读。
+账号额度取配置里手动填的值，汇总写出 data.json 供静态页面读；
+并按配置对 7 天 / 3 天 / 1 天内到期的服务器与 AI 账号发送提醒（默认跳过未配置项）。
 
 用法：python3 probe.py [config.yaml] [data.json]
-定时跑：cron 或 docker-compose 里的 probe 服务循环执行。
+可选参数：
+  --dry-run         仅打印提醒日志，不发送外部请求、不改写去重状态
+  --reminders-only  仅检查并发送到期提醒，不执行 SSH 探测
+  --state-file PATH 指定提醒去重状态文件路径（默认 reminder_state.json）
 """
+import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from datetime import date
 
 # 远程一条命令拿齐：负载、内存、磁盘、开机秒数
@@ -23,40 +31,81 @@ REMOTE_CMD = (
     "cat /proc/uptime"
 )
 
+# 到期提醒档位：剩余 7 天、3 天、1 天各推一次
+REMINDER_THRESHOLDS = (7, 3, 1)
+
+# 识别示例配置里的占位符，避免误发
+PLACEHOLDER_PREFIXES = ("YOUR_", "PLACEHOLDER", "EXAMPLE_", "CHANGE_ME", "REPLACE_", "<")
+
+
+def _strip_comment(raw):
+    """去掉行内 # 注释，保留引号内的 # 字符。"""
+    in_single = False
+    in_double = False
+    for idx, ch in enumerate(raw):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            return raw[:idx]
+    return raw
+
+
+def _unquote(val):
+    val = val.strip()
+    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        return val[1:-1]
+    return val.strip('"').strip("'")
+
 
 def parse_config(path):
-    """极简解析：只认 garden / servers / accounts 三段与两级缩进键值。
+    """极简解析：支持顶层配置段（garden / notifications）与列表段（servers / accounts）及两级缩进键值。
 
     不支持锚点、多行字符串等完整 YAML 特性；配置结构见 config.example.yaml。
     """
-    cfg = {"garden": {}, "servers": [], "accounts": []}
+    cfg = {"garden": {}, "notifications": {}, "servers": [], "accounts": []}
     section = None
     item = None
     sub = None
+    sec_sub = None
     with open(path, encoding="utf-8") as f:
         for raw in f:
-            line = raw.split("#", 1)[0].rstrip()
+            line = _strip_comment(raw).rstrip()
             if not line.strip():
                 continue
             indent = len(line) - len(line.lstrip())
             text = line.strip()
             if indent == 0:
                 section = text.rstrip(":")
-                item = sub = None
+                if section not in cfg:
+                    cfg[section] = [] if section in ("servers", "accounts") else {}
+                item = sub = sec_sub = None
                 continue
             if text.startswith("- "):
+                if not isinstance(cfg.get(section), list):
+                    cfg[section] = []
                 item = {}
                 sub = None
-                cfg.setdefault(section, []).append(item)
+                sec_sub = None
+                cfg[section].append(item)
                 text = text[2:].strip()
                 if not text:
                     continue
             if ":" not in text:
                 continue
             key, _, val = text.partition(":")
-            key, val = key.strip(), val.strip().strip('"').strip("'")
-            if section == "garden":
-                cfg["garden"][key] = _scalar(val)
+            key = key.strip()
+            val = _unquote(val)
+            if isinstance(cfg.get(section), dict):
+                if val == "" and indent == 2:
+                    sec_sub = {}
+                    cfg[section][key] = sec_sub
+                elif sec_sub is not None and indent >= 4:
+                    sec_sub[key] = _scalar(val)
+                else:
+                    sec_sub = None
+                    cfg[section][key] = _scalar(val)
             elif item is not None:
                 if val == "" and indent >= 4:
                     sub = {}
@@ -139,18 +188,288 @@ def vitality(srv, stat):
     return max(1, min(100, round(score)))
 
 
-def days_until(datestr):
+def days_until(datestr, today=None):
     try:
         y, m, d = (int(x) for x in str(datestr).split("-"))
-        return (date(y, m, d) - date.today()).days
+        ref = today if today is not None else date.today()
+        return (date(y, m, d) - ref).days
     except (ValueError, TypeError):
         return None
 
 
-def main():
-    cfg_path = sys.argv[1] if len(sys.argv) > 1 else "config.yaml"
-    out_path = sys.argv[2] if len(sys.argv) > 2 else "data.json"
-    cfg = parse_config(cfg_path)
+def _is_placeholder(value):
+    s = str(value or "").strip()
+    if not s:
+        return True
+    upper = s.upper()
+    return any(upper.startswith(prefix) for prefix in PLACEHOLDER_PREFIXES)
+
+
+class Notifier:
+    """提醒通道统一接口，便于后续扩展邮件等通知方式。"""
+
+    name = "base"
+
+    def is_configured(self):
+        return False
+
+    def send(self, title, message):
+        raise NotImplementedError
+
+
+class TelegramNotifier(Notifier):
+    """Telegram Bot 提醒（纯标准库 urllib.request，不引入额外依赖）。"""
+
+    name = "telegram"
+
+    def __init__(self, tg_cfg, api_base=None):
+        cfg = tg_cfg if isinstance(tg_cfg, dict) else {}
+        self.enabled = cfg.get("enabled", True)
+        self.bot_token = str(cfg.get("bot_token") or "").strip()
+        self.chat_id = str(cfg.get("chat_id") or "").strip()
+        self.api_base = str(api_base or cfg.get("api_base") or "https://api.telegram.org").rstrip("/")
+
+    def status_reason(self):
+        if self.enabled is False:
+            return "Telegram 提醒未启用（notifications.telegram.enabled=false）"
+        if _is_placeholder(self.bot_token) or _is_placeholder(self.chat_id):
+            return "Telegram 未配置有效 bot_token 或 chat_id（留空或仍为占位符）"
+        return ""
+
+    def is_configured(self):
+        if self.enabled is False:
+            return False
+        if _is_placeholder(self.bot_token) or _is_placeholder(self.chat_id):
+            return False
+        return True
+
+    def send(self, title, message):
+        if not self.is_configured():
+            return False
+        url = f"{self.api_base}/bot{self.bot_token}/sendMessage"
+        payload = json.dumps(
+            {"chat_id": str(self.chat_id), "text": f"{title}\n{message}"},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(body) if body else {}
+                if data.get("ok") is True:
+                    return True
+                # 仅打印脱敏错误描述，绝不输出 bot_token
+                desc = data.get("description") or f"HTTP {resp.status}"
+                print(f"[提醒] Telegram 返回失败：{desc}", file=sys.stderr)
+                return False
+        except urllib.error.HTTPError as e:
+            print(f"[提醒] Telegram 推送 HTTP 错误：{e.code}", file=sys.stderr)
+            return False
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            print(f"[提醒] Telegram 推送异常：{e.__class__.__name__}", file=sys.stderr)
+            return False
+
+
+class EmailNotifier(Notifier):
+    """邮件提醒接口预留位：暂未实现，后续可在此接入 SMTP 发送逻辑。"""
+
+    name = "email"
+
+    def __init__(self, email_cfg):
+        cfg = email_cfg if isinstance(email_cfg, dict) else {}
+        self.enabled = bool(cfg.get("enabled", False))
+        self.smtp_host = str(cfg.get("smtp_host") or "").strip()
+        self.smtp_port = cfg.get("smtp_port", 465)
+        self.username = str(cfg.get("username") or "").strip()
+        self.password = str(cfg.get("password") or "").strip()
+        self.to = str(cfg.get("to") or "").strip()
+
+    def is_configured(self):
+        return False
+
+    def send(self, title, message):
+        raise NotImplementedError("邮件提醒接口已预留，暂未实现")
+
+
+def build_notifiers(cfg):
+    notif_cfg = cfg.get("notifications") if isinstance(cfg.get("notifications"), dict) else {}
+    return [
+        TelegramNotifier(notif_cfg.get("telegram")),
+        EmailNotifier(notif_cfg.get("email")),
+    ]
+
+
+def collect_expiry_targets(cfg, today=None):
+    """收集所有配置了到期日的服务器与 AI 账号（已阵亡账号不再提醒）。"""
+    targets = []
+    for srv in cfg.get("servers", []) or []:
+        exp = srv.get("expire_date")
+        days = days_until(exp, today=today)
+        if days is None:
+            continue
+        targets.append({
+            "kind": "server",
+            "kind_label": "服务器（宠物）",
+            "name": str(srv.get("name") or "未命名服务器"),
+            "expire_date": str(exp),
+            "days": days,
+        })
+    for acc in cfg.get("accounts", []) or []:
+        if acc.get("status") == "dead":
+            continue
+        exp = acc.get("expire_date")
+        days = days_until(exp, today=today)
+        if days is None:
+            continue
+        targets.append({
+            "kind": "account",
+            "kind_label": "AI 账号",
+            "name": str(acc.get("name") or "未命名账号"),
+            "expire_date": str(exp),
+            "days": days,
+        })
+    return targets
+
+
+def _load_reminder_state(path):
+    if not path or not os.path.exists(path):
+        return {"sent": {}}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("sent"), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {"sent": {}}
+
+
+def _save_reminder_state(path, state):
+    if not path:
+        return
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent and not os.path.exists(parent):
+        os.makedirs(parent, exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def format_expiry_message(target):
+    title = "⏰ 【云上生死簿 · 到期提醒】"
+    action_hint = "请及时续费或做好数据备份迁移。" if target["kind"] == "server" else "请及时续费或处理账号额度。"
+    body = (
+        f"类型：{target['kind_label']}\n"
+        f"名字：{target['name']}\n"
+        f"剩余天数：{target['days']} 天\n"
+        f"到期日期：{target['expire_date']}\n"
+        f"{action_hint}"
+    )
+    return title, body
+
+
+def check_expiry_reminders(cfg, state_path=None, dry_run=False, today=None, notifiers=None):
+    """检查 7/3/1 天到期项并推送提醒，同一档位只推一次。"""
+    today = today or date.today()
+    notifiers = notifiers if notifiers is not None else build_notifiers(cfg)
+    active = []
+    summary = {
+        "date": today.isoformat(),
+        "dry_run": dry_run,
+        "notifiers_skipped": False,
+        "triggered": [],
+        "skipped_dedup": [],
+        "failed": [],
+    }
+
+    for notifier in notifiers:
+        if notifier.is_configured():
+            active.append(notifier)
+        elif isinstance(notifier, EmailNotifier) and notifier.enabled:
+            print("[提醒] 邮件提醒接口已预留、暂未实现，已跳过")
+        elif isinstance(notifier, TelegramNotifier):
+            print(f"[提醒] {notifier.status_reason()}，跳过到期提醒")
+
+    if not active:
+        summary["notifiers_skipped"] = True
+        return summary
+
+    state = _load_reminder_state(state_path)
+    sent_map = state["sent"]
+    state_dirty = False
+
+    for target in collect_expiry_targets(cfg, today=today):
+        days = target["days"]
+        if days not in REMINDER_THRESHOLDS:
+            continue
+        dedup_key = f"{target['kind']}:{target['name']}:{target['expire_date']}:{days}"
+        if dedup_key in sent_map:
+            print(f"[提醒] 已推送过，跳过：{target['name']}（剩余 {days} 天，到期日 {target['expire_date']}）")
+            summary["skipped_dedup"].append(dedup_key)
+            continue
+
+        title, body = format_expiry_message(target)
+        if dry_run:
+            notifier_names = ",".join(n.name for n in active)
+            print(f"[提醒][DRY-RUN] 命中 {days} 天档位（渠道：{notifier_names}，键：{dedup_key}）\n{title}\n{body}\n---")
+            summary["triggered"].append({"key": dedup_key, "target": target, "dry_run": True})
+            continue
+
+        all_ok = True
+        for notifier in active:
+            try:
+                ok = notifier.send(title, body)
+            except NotImplementedError as e:
+                print(f"[提醒] {notifier.name} 跳过：{e}")
+                continue
+            except Exception as e:
+                print(f"[提醒] {notifier.name} 发送失败：{e.__class__.__name__}", file=sys.stderr)
+                ok = False
+            if not ok:
+                all_ok = False
+
+        if all_ok:
+            sent_map[dedup_key] = today.isoformat()
+            state_dirty = True
+            print(f"[提醒] 已推送：{target['name']}（剩余 {days} 天，到期日 {target['expire_date']}）")
+            summary["triggered"].append({"key": dedup_key, "target": target, "dry_run": False})
+        else:
+            print(f"[提醒] 推送失败（下次检查将重试）：{target['name']}（剩余 {days} 天）", file=sys.stderr)
+            summary["failed"].append(dedup_key)
+
+    if state_dirty and not dry_run:
+        _save_reminder_state(state_path, state)
+
+    return summary
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="云上生死簿探针与到期提醒")
+    parser.add_argument("config", nargs="?", default="config.yaml", help="配置文件路径（默认 config.yaml）")
+    parser.add_argument("output", nargs="?", default="data.json", help="输出数据路径（默认 data.json）")
+    parser.add_argument("--state-file", default=None, help="提醒去重状态文件路径（默认与输出文件同目录 reminder_state.json）")
+    parser.add_argument("--dry-run", action="store_true", help="仅打印提醒触发日志，不发送外部请求、不写状态文件")
+    parser.add_argument("--reminders-only", action="store_true", help="仅执行到期提醒检查，不进行 SSH 探测")
+    args = parser.parse_args(argv)
+
+    cfg = parse_config(args.config)
+    state_path = (
+        args.state_file
+        or os.environ.get("REMINDER_STATE_FILE")
+        or (cfg.get("notifications", {}).get("state_file") if isinstance(cfg.get("notifications"), dict) else None)
+        or os.path.join(os.path.dirname(os.path.abspath(args.output)), "reminder_state.json")
+    )
+
+    if args.reminders_only:
+        check_expiry_reminders(cfg, state_path=state_path, dry_run=args.dry_run)
+        return
+
     pets = []
     for srv in cfg.get("servers", []):
         stat = probe_server(srv)
@@ -167,16 +486,27 @@ def main():
             "auto_renew": srv.get("auto_renew", True),
             "vitality": vitality(srv, stat), **stat,
         })
+
+    accounts = []
+    for acc in cfg.get("accounts", []):
+        item = dict(acc)
+        if "expire_date" in item:
+            item["days_to_expire"] = days_until(item.get("expire_date"))
+        accounts.append(item)
+
+    # 只写出展示所需数据，绝不透传 notifications / ssh 等敏感配置
     data = {
         "generated_at": int(time.time()),
         "garden": cfg.get("garden", {}),
         "pets": pets,
-        "accounts": cfg.get("accounts", []),  # 额度手动填，原样透传
+        "accounts": accounts,
     }
-    with open(out_path, "w", encoding="utf-8") as f:
+    with open(args.output, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     online = sum(1 for p in pets if p.get("online"))
-    print(f"探针完成：宠物 {len(pets)} 只，在线 {online}，已写 {out_path}")
+    print(f"探针完成：宠物 {len(pets)} 只，在线 {online}，已写 {args.output}")
+
+    check_expiry_reminders(cfg, state_path=state_path, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

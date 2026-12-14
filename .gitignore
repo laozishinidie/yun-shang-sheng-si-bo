@@ -1,6 +1,8 @@
-# 真实配置与探针输出，绝不进仓库
+# 真实配置、探针输出与提醒去重状态，绝不进仓库
 config.yaml
 data.json
+reminder_state.json
+probe-state/
 
 # 密钥与凭据
 *.pem
@@ -18,3 +20,4 @@ __pycache__/
 .DS_Store
 
 # 本地验证截图
+verification/
