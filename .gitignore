@@ -1,0 +1,21 @@
+# 真实配置与探针输出，绝不进仓库
+config.yaml
+data.json
+
+# 密钥与凭据
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.env
+.env.*
+credentials*
+*secret*
+
+# 运行杂项
+__pycache__/
+*.pyc
+.DS_Store
+
+# 本地验证截图
+preview.png

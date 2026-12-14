@@ -1,0 +1,58 @@
+# 云上生死簿配置示例 —— 全部为虚构占位，复制为 config.yaml 后改成你自己的
+# config.yaml 已被 .gitignore 排除，不会进仓库
+
+garden:
+  nickname: "随机园子昵称"        # 别用真实域名当昵称
+  telemetry: false               # 可选遥测，默认关；开也只报匿名聚合，不收 IP
+
+servers:
+  - name: "示例熊猫"             # 宠物名字
+    region: "示例地区A"          # 地区决定品种，自行填写
+    species: "熊猫"              # 可选，留空按地区自动定品种
+    cpu_cores: 2
+    memory_gb: 2
+    disk_gb: 40
+    bandwidth_mbps: 100
+    monthly_traffic_gb: 500      # 月流量，0 表示不限
+    expire_date: "2027-01-01"    # 到期日，临终倒计时按它算
+    renew_price: "示例价"        # 续费价，如 "$5/月" 自行填写
+    auto_renew: false            # 是否打算续费，false 显示寿终不续
+    ssh:
+      host: "example.invalid"    # SSH 主机（虚构占位）
+      port: 22
+      user: "root"
+      key_path: "~/.ssh/id_example"  # 私钥路径，密钥本身不要放进仓库
+
+  - name: "示例柴犬"
+    region: "示例地区B"
+    species: "柴犬"
+    cpu_cores: 4
+    memory_gb: 4
+    disk_gb: 80
+    bandwidth_mbps: 200
+    monthly_traffic_gb: 0
+    expire_date: "2027-06-01"
+    renew_price: "示例价"
+    auto_renew: true
+    ssh:
+      host: "example.invalid"
+      port: 22
+      user: "root"
+      key_path: "~/.ssh/id_example"
+
+accounts:
+  # 活着的账号：额度手动填，探针插件成熟后可自动查
+  - name: "示例免费线一号"
+    status: "alive"              # alive / dying / dead / coma
+    quota_left: 800              # 剩余额度（单位自定，页面只算比例）
+    quota_total: 1000
+    reset_at: "每天 00:00"       # 重置时间说明
+    note: "状态备注"
+
+  # 阵亡的账号：进墓地，填死因与墓志铭
+  - name: "示例阵亡账号"
+    status: "dead"
+    died_at: "2026-01-01"
+    cause: "额度烧完"            # 死因，如 额度烧完/风控/验证材料不足/被拉黑
+    epitaph: "它曾经很能干"      # 墓志铭
+    flowers: 0                   # 献花计数（负数或 eggs 字段表示扔鸡蛋）
