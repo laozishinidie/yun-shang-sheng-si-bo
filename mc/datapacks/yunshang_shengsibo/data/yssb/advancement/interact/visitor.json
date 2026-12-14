@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact_visitor": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:interaction",
+          "nbt": "{Tags:[\"yssb_visitor_interact\"]}"
+        }
+      }
+    }
+  },
+  "rewards": {
+    "function": "yssb:visitor/interact"
+  }
+}

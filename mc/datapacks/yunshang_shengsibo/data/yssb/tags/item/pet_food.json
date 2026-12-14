@@ -1,0 +1,29 @@
+{
+  "values": [
+    "minecraft:apple",
+    "minecraft:golden_apple",
+    "minecraft:enchanted_golden_apple",
+    "minecraft:carrot",
+    "minecraft:golden_carrot",
+    "minecraft:bread",
+    "minecraft:baked_potato",
+    "minecraft:cooked_beef",
+    "minecraft:cooked_porkchop",
+    "minecraft:cooked_chicken",
+    "minecraft:cooked_mutton",
+    "minecraft:cooked_rabbit",
+    "minecraft:cooked_cod",
+    "minecraft:cooked_salmon",
+    "minecraft:wheat",
+    "minecraft:wheat_seeds",
+    "minecraft:melon_slice",
+    "minecraft:sweet_berries",
+    "minecraft:glow_berries",
+    "minecraft:cookie",
+    "minecraft:pumpkin_pie",
+    "minecraft:dried_kelp",
+    "minecraft:bamboo",
+    "minecraft:bone",
+    "minecraft:rabbit_foot"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact_tomb": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:interaction",
+          "nbt": "{Tags:[\"yssb_tomb_interact\"]}"
+        }
+      }
+    }
+  },
+  "rewards": {
+    "function": "yssb:tomb/interact"
+  }
+}

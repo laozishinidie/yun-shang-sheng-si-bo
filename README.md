@@ -109,6 +109,45 @@ notifications:
 2. 链接参数仅包含 `name`（宠物名字）、`species`（品种）、`status`（状态）、`garden`（园子昵称）以及 `vitality`（体力值），**绝不含 IP、域名、配置细节或商家名**。
 3. 朋友打开该链接会直接进入这只宠物的纯静态名片页（不请求后端、不拉取 `data.json`），可点击「🍖 喂食」与「🌸 献花」触发本地动画反馈，所有互动均在本地完成，不回传任何数据。
 
+## 二期：Minecraft 大世界版（先行开发）
+
+在保留一期全部 Web 仪表盘、探针与纯静态演示（视觉与渲染逻辑零改动）的基础上，新增完整可运行的 **Minecraft Java 1.21+ 原版数据包 + 纯 Python 标准库同步桥接器**（位于 [`mc/`](mc/) 目录），支持原版官服、Paper、Purpur、Fabric 1.21+ 零编译开箱即跑：
+
+### 核心能力
+
+- **复用一期数据层**：只读读取一期 `probe.py` 生成的同一份 `data.json` 与 `config.yaml`（绝不修改原文件、绝不读取或下发 `ssh` / `notifications` 凭据）。
+- **服务器宠物园（真数据联动）**：
+  - 地区与品种自动映射 MC 原版生物（覆盖一期全部品种，留空按地区稳定映射，水生生物自动补气防窒息）；
+  - **核数映射体型**（1核娇小 → 12核+巨无霸 `minecraft:scale`）、**内存映射胖瘦**（≤1G纤瘦 → 16G+圆滚滚，联动血量厚度、缩放系数与头顶标注）；
+  - **负载高喘气变慢**（移动速度降至 `0.13` + 定时喘气白雾粒子与音效）、**流量高喊饿**（附近喊饿，手持食物右键即可喂食回血冒爱心）、**续费倒计时头顶显示**（`text_display` 实时显示倒计时与体力条）、**宕机躺平不动**（`NoAI:1b` 静止锁速 + 狐狸原生蜷睡 + `Zzz` 粒子，恢复在线自动起身）。
+- **账号真墓园**：从 `data.json` 中 `dead` / `coma` 账号自动生成墓碑方块与涂蜡双面发光告示牌（正面刻账号名、卒日/昏迷、死因、存活天数，背面刻墓志铭与献花/鸡蛋计数）；玩家右键墓碑手持鲜花或空手献花触发樱花瓣+爱心+绿星粒子与紫水晶风铃音效，并在墓前种花（拉黑账号支持扔鸡蛋彩蛋）。
+- **名片串门访客宠物**：用一期宠物名片链接（`?card=1&name=...&species=...&status=...&garden=...&vitality=...`）在访客驿站生成访客宠物，严格仅保留 5 个公开字段并做 IP/域名/配置/商家名/密钥双层脱敏审计，绝不含任何私密信息。
+- **明示边界**：遥测默认关闭（`telemetry: false`）、零外联上报、绝不藏后门；**明确不做遗传繁殖**（主动禁用 `InLove`）与**买卖/交易市场**。
+
+### 快速用法
+
+```bash
+# 1. 安装数据包：复制 mc/datapacks/yunshang_shengsibo 到 MC 服务端 world/datapacks/，进服/控制台执行 /reload
+cp -r mc/datapacks/yunshang_shengsibo /path/to/mc-server/world/datapacks/
+
+# 2. 本地离线预览映射结果（不连 MC 服务端）
+python3 mc/mc_bridge.py --data data.json status
+
+# 3. 方式 A：本机 RCON 实时同步（推荐密码走环境变量 YSSB_RCON_PASSWORD，切勿暴露 25575 到公网）
+cp mc/mc_config.example.yaml mc/mc_config.yaml
+export YSSB_RCON_PASSWORD="your-strong-rcon-password"
+python3 mc/mc_bridge.py --mc-config mc/mc_config.yaml sync --force --build-decor
+python3 mc/mc_bridge.py --mc-config mc/mc_config.yaml sync --watch --interval 60
+
+# 4. 方式 B：无 RCON 离线模式（彻底关闭 RCON 端口，导出 .mcfunction 后在服内 /function yssb:generated/snapshot）
+python3 mc/mc_bridge.py --mc-config mc/mc_config.yaml export
+
+# 5. 添加一期宠物名片链接为访客宠物
+python3 mc/mc_bridge.py --mc-config mc/mc_config.yaml visit add "https://example.invalid/?card=1&name=示例熊猫&species=熊猫&status=精神抖擞&garden=星河小园&vitality=76"
+```
+
+详细部署说明（含 **MC 服务端内存要求、域名防攻击、进服收集明说** 三笔账、完整安装步骤与配置示例）见 [`mc/DEPLOYMENT.md`](mc/DEPLOYMENT.md)；二期本地逐项验证报告见 [`mc/VERIFICATION.md`](mc/VERIFICATION.md)。
+
 ## 配置
 
 见 `config.example.yaml`，字段都有中文注释。要点：
@@ -137,12 +176,13 @@ notifications:
 - [x] 导出机器清单（CSV 脱敏导出）
 - [x] 演示模式（URL 参数 / 配置项 / 页面开关，适配 GitHub Pages 纯静态）
 - [x] 宠物串门（名片链接轻档，零服务器公开分享与本地互动）
+- [x] 二期 MC 大世界版先行开发（1.21+ 数据包 + 纯标准库 RCON/离线桥接器、宠物状态联动、自动墓园献花、名片访客串门，不含遗传与买卖市场）
 - [ ] 账号额度探针插件（一家一个小文件，社区维护）
 - [ ] 宠物串门（邮局服务器重档）
 - [ ] 全站排行榜（最长寿、今日阵亡、死因榜，靠可选遥测聚合）
 - [ ] 额度天气预报（充足晴天、快烧完阴天、限流打雷）
 - [ ] 年度生死簿报告
-- [ ] 宠物市场（挂牌转让；有人了再做，先涨星）
+- [ ] 宠物市场（挂牌转让；有人了再做，先涨星 — 二期明确暂不实现遗传与买卖市场）
 
 ## 探针插件
 
@@ -151,9 +191,8 @@ notifications:
 
 ## 本地验证
 
-四个新功能（到期提醒 / 导出清单 / 演示模式 / 宠物名片）的本地验证方法、
-结果与截图证据见 [`verification/VERIFICATION.md`](verification/VERIFICATION.md)；
-`verification/scripts/` 附自动化验证脚本（到期提醒 Mock 推送 + 去重场景）。
+- **一期功能本地验证**：到期提醒 / 导出清单 / 演示模式 / 宠物名片可运行 `python3 mc/tests/verify_probe.py` 一键复跑（相对路径，clone 下来即可跑）。
+- **二期 MC 大世界版本地验证**：一期数据复用、宠物映射与状态联动、墓园告示牌与献花粒子、名片串门零泄露、Mock RCON 协议端到端同步、数据包完整性与一期回归验证见 [`mc/VERIFICATION.md`](mc/VERIFICATION.md)，可运行 `python3 mc/tests/verify_mc_phase2.py` 一键复跑。
 
 ## 许可
 

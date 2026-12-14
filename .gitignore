@@ -4,6 +4,12 @@ data.json
 reminder_state.json
 probe-state/
 
+# 二期 MC 大世界本地配置、访客与同步状态，绝不进仓库
+mc/mc_config.yaml
+mc/visitors.json
+mc/mc_sync_state.json
+mc/*.log
+
 # 密钥与凭据
 *.pem
 *.key
@@ -21,3 +27,4 @@ __pycache__/
 
 # 本地验证截图
 verification/
+

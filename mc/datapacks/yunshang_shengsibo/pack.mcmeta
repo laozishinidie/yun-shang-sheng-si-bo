@@ -1,0 +1,10 @@
+{
+  "pack": {
+    "pack_format": 48,
+    "supported_formats": {
+      "min_inclusive": 48,
+      "max_inclusive": 61
+    },
+    "description": "云上生死簿 · 二期 MC 大世界版（服务器宠物园 + 账号墓园 + 访客串门，不含遗传与买卖市场）"
+  }
+}

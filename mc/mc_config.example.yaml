@@ -1,0 +1,67 @@
+# 云上生死簿 · 二期 MC 大世界版配置示例
+# 复制为 mc_config.yaml 后按需修改；mc_config.yaml 已在 .gitignore 中排除，绝不进仓库。
+# 本桥接器直接只读复用一期 config.yaml 与 probe.py 生成的同一份 data.json，绝不修改原文件。
+
+paths:
+  data_json: "../data.json"                       # 一期 probe.py 输出的同一份 data.json（只读）
+  phase1_config: "../config.yaml"                 # 一期 config.yaml（只读，绝不读取 ssh/notifications 凭据）
+  visitors_json: "visitors.json"                  # 串门访客本地持久化（仅存公开 5 字段，绝不含 IP/域名/配置/商家名）
+  sync_state_json: "mc_sync_state.json"           # 增量同步哈希与槽位状态（本地文件）
+  datapack_dir: "datapacks/yunshang_shengsibo"    # 数据包目录（用于自动更新 sync_bindings / snapshot）
+
+rcon:
+  enabled: true                                   # 设为 false 并改用 `mc_bridge.py export` 可彻底关闭 RCON 端口
+  host: "127.0.0.1"                               # 强烈建议只绑本机 127.0.0.1，切勿把 RCON 暴露到公网！
+  port: 25575                                     # 与 MC 服务端 server.properties 中的 rcon.port 一致
+  password: ""                                    # 推荐留空，改用环境变量 YSSB_RCON_PASSWORD 传入强随机密码
+  timeout: 5.0
+  allow_remote_rcon: false                        # 默认禁止连接非本机地址，防凭据误发公网
+
+world:
+  mc_version: "1.21.4"                            # 1.21.1 自动加 generic. 前缀；1.21.2~1.21.4 用无前缀属性 ID
+  dimension: "minecraft:overworld"                # 建园区所在维度（默认主世界）
+  sign_format: "json_string"                      # 1.21~1.21.4 用 json_string；1.21.5+ 可改为 snbt
+  forceload_chunks: true                          # 仅常驻 3 个核心园区区块（宠物园/墓园/访客区），最省内存
+
+# 1. 服务器宠物园区域（每台服务器一只生物在此溜达）
+garden_zone:
+  origin:
+    x: 0
+    y: 64
+    z: 0
+  spacing: 5                                      # 每只宠物窝垫间距 >= 5 格，防右键交互误触
+  columns: 4                                      # 每行最多 4 只，超出自动换行
+  build_decor: true                               # 首次同步加 --build-decor 时铺设草地、木栅栏与灯笼
+
+# 2. 账号真墓园区域（data.json 中 dead / coma 账号自动立碑刻字）
+graveyard_zone:
+  origin:
+    x: 32
+    y: 64
+    z: 0
+  spacing: 4                                      # 每座墓碑间距 >= 4 格，留出扫墓通道
+  columns: 4                                      # 每排 4 座
+  build_decor: true                               # 铺设灰化土、苔石砖墙与灵魂灯笼
+  include_alive_board: true                       # 墓园入口立牌展示仍存活 AI 账号余额
+
+# 3. 访客串门驿站（仅由一期宠物名片链接公开 5 字段生成）
+visitor_zone:
+  origin:
+    x: -28
+    y: 64
+    z: 0
+  spacing: 4
+  columns: 4
+  max_visitors: 12                                # 最多同时接待 12 只访客宠物
+  ttl_hours: 24                                   # 访客默认停留 24 小时后自动离园
+  build_decor: true
+
+sync:
+  interval_seconds: 60                            # --watch 模式轮询 data.json 间隔（秒）
+  write_snapshot_function: true                   # 同步时同时更新离线 snapshot.mcfunction 备份
+
+# 隐私与明确不做清单
+privacy:
+  telemetry: false                                # 可选遥测默认关闭；二期 MC 版无任何隐藏外联或后门
+  strict_card_sanitization: true                  # 串门名片严格白名单 + IP/域名/配置/商家名正则清洗
+  # 注：二期明确不做遗传繁殖（数据包已主动禁用 InLove）与买卖/交易市场。
