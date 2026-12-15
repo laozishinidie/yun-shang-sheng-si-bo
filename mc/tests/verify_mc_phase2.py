@@ -68,8 +68,8 @@ from mc_bridge.syncer import (  # noqa: E402
 
 
 BASELINE_SHA256: Dict[str, str] = {
-    "index.html": "615f001fb85585149d1f15096bcfe1b157ed0f73a6f4814a2f29d24dd5ee17d9",
-    "probe.py": "f6ca1c2a816a5fc41574b96d5d42c4add072860c56512ae28c82f9c73883ea3a",
+    "index.html": "ccd695c6d8598a810544ae346d6ef052028533564de1032e718c1aa88efc2e2a",
+    "probe.py": "5480bab6908fd84dcc8743e72f73c4cf99dbb0801d1797c94af41390a22a08a0",
     "config.example.yaml": "1b6e220e4ece8a05e80ac9201d5d977666377bcdc4b5be625cba5adc07fd2863",
     "Dockerfile": "dc8bd09caca62f7bf806f5edb1892624a2f1acb8833384eb9b17a22287f50e99",
     "docker-compose.yml": "124fd1140d77f89c1f95d5cebe32acdfc7aaf4bf3126afe3e19e4b1a19fce4a5",

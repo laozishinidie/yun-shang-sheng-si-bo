@@ -339,7 +339,7 @@ def build_tombstone_commands(tomb: MappedTombstone, mc_cfg: Dict[str, Any]) -> L
         for i, line in enumerate(tomb.front_lines)
     )
     back_msgs = ",".join(
-        snbt_text_component(line, "aqua" if i == 0 else "light_gray", bold=False, use_snbt_compound=use_snbt_comp)
+        snbt_text_component(line, "aqua" if i == 0 else "gray", bold=False, use_snbt_compound=use_snbt_comp)
         for i, line in enumerate(tomb.back_lines)
     )
 
@@ -367,7 +367,7 @@ def build_tombstone_commands(tomb: MappedTombstone, mc_cfg: Dict[str, Any]) -> L
         [
             (head_line1, "gold", True),
             ("\n" + head_line2, "white", False),
-            ("\n" + head_line3, "light_gray", False),
+            ("\n" + head_line3, "gray", False),
         ],
         use_snbt_compound=use_snbt_comp,
     )

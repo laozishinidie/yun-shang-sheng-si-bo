@@ -3,7 +3,7 @@ scoreboard players set @s yssb_tmp 1
 scoreboard players add @s yssb_egg 1
 execute unless entity @s[gamemode=creative] unless entity @s[gamemode=spectator] run clear @s #yssb:bad_eggs 1
 
-playsound minecraft:entity.egg.throw players @a[distance=..16] ~ ~1.2 ~ 0.85 0.9
+playsound minecraft:entity.egg_throw player @a[distance=..16] ~ ~1.2 ~ 0.85 0.9
 particle minecraft:large_smoke ~ ~1.4 ~ 0.35 0.3 0.35 0.02 6 force
 particle minecraft:angry_villager ~ ~1.7 ~ 0.3 0.25 0.3 0.0 3 force
 

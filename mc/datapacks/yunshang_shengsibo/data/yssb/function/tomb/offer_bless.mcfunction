@@ -3,7 +3,7 @@ scoreboard players set @s yssb_tmp 1
 scoreboard players add @s yssb_flower 1
 execute as @e[tag=yssb_tomb_interact,limit=1,sort=nearest,distance=..6] run scoreboard players add @s yssb_tomb_flowers 1
 
-playsound minecraft:block.amethyst_block.chime players @a[distance=..16] ~ ~1.2 ~ 0.7 1.0
+playsound minecraft:block.amethyst_block.chime player @a[distance=..16] ~ ~1.2 ~ 0.7 1.0
 particle minecraft:end_rod ~ ~1.6 ~ 0.4 0.4 0.4 0.015 6 force
 particle minecraft:heart ~ ~1.4 ~ 0.35 0.3 0.35 0.015 3 force
 

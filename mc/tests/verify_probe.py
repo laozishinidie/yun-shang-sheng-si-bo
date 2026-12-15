@@ -55,7 +55,7 @@ p_skip = subprocess.run(
     capture_output=True, text=True, check=True
 )
 print(p_skip.stdout.strip())
-assert "跳过到期提醒" in p_skip.stdout
+assert "跳过本次提醒" in p_skip.stdout
 print("PASS: 无 notifications 配置自动跳过且不报错")
 
 print("\n=== 3. 验证 --dry-run 命令行输出触发日志（使用测试配置） ===")
@@ -217,22 +217,31 @@ for req in received:
 r2 = probe.check_expiry_reminders(test_cfg, state_path=state_file, today=date(2026, 12, 14))
 assert len(r2["triggered"]) == 0 and len(r2["skipped_dedup"]) == 4 and len(received) == 4
 
-# 4 天后（2026-12-18）：测试七日猫进入 3 天档位
+# 4 天后（2026-12-18）：七日猫进入 3 天档；十日鹰剩 6 天首次进入 7 天区间，按补发语义一并发送
+# 已过期目标（三日柴犬/一日账号/三日账号）直接跳过，不进 skipped_dedup
 r3 = probe.check_expiry_reminders(test_cfg, state_path=state_file, today=date(2026, 12, 18))
-assert len(r3["triggered"]) == 1 and r3["triggered"][0]["key"] == "server:测试七日猫:2026-12-21:3" and len(received) == 5
+assert {item["key"] for item in r3["triggered"]} == {
+    "server:测试七日猫:2026-12-21:3",
+    "server:测试十日鹰:2026-12-24:7",
+}
+assert len(r3["skipped_dedup"]) == 0 and len(received) == 6
 
-# 6 天后（2026-12-20）：测试七日猫进入 1 天档位
+# 6 天后（2026-12-20）：七日猫进入 1 天档；十日鹰 7 天档已发，进 skipped_dedup
 r4 = probe.check_expiry_reminders(test_cfg, state_path=state_file, today=date(2026, 12, 20))
-assert len(r4["triggered"]) == 1 and r4["triggered"][0]["key"] == "server:测试七日猫:2026-12-21:1" and len(received) == 6
+assert {item["key"] for item in r4["triggered"]} == {"server:测试七日猫:2026-12-21:1"}
+assert set(r4["skipped_dedup"]) == {"server:测试十日鹰:2026-12-24"} and len(received) == 7
 
-# 同日重复运行 -> 0 新增
+# 同日重复运行 -> 0 新增，七日猫与十日鹰各记一条去重
 r5 = probe.check_expiry_reminders(test_cfg, state_path=state_file, today=date(2026, 12, 20))
-assert len(r5["triggered"]) == 0 and len(r5["skipped_dedup"]) == 1 and len(received) == 6
+assert len(r5["triggered"]) == 0
+assert set(r5["skipped_dedup"]) == {"server:测试七日猫:2026-12-21", "server:测试十日鹰:2026-12-24"}
+assert len(received) == 7
 
-# 续费后更换到期日 -> 新日期 7 天档位正常触发
+# 续费后更换到期日 -> 新日期 7 天档位正常触发，十日鹰仍去重
 test_cfg["servers"][0]["expire_date"] = "2026-12-27"
 r6 = probe.check_expiry_reminders(test_cfg, state_path=state_file, today=date(2026, 12, 20))
-assert len(r6["triggered"]) == 1 and r6["triggered"][0]["key"] == "server:测试七日猫:2026-12-27:7" and len(received) == 7
+assert {item["key"] for item in r6["triggered"]} == {"server:测试七日猫:2026-12-27:7"}
+assert set(r6["skipped_dedup"]) == {"server:测试十日鹰:2026-12-24"} and len(received) == 8
 
 # 验证 EmailNotifier 接口占位抛出 NotImplementedError
 email_n = probe.EmailNotifier(test_cfg["notifications"]["email"])

@@ -7,7 +7,7 @@ execute as @e[tag=yssb_tomb_interact,limit=1,sort=nearest,distance=..6] run scor
 execute unless entity @s[gamemode=creative] unless entity @s[gamemode=spectator] run clear @s #yssb:tomb_flowers 1
 
 # 丰富三段粒子效果（樱花瓣 + 爱心 + 绿星）+ 紫水晶风铃音效
-playsound minecraft:block.amethyst_block.chime players @a[distance=..16] ~ ~1.2 ~ 0.9 1.15
+playsound minecraft:block.amethyst_block.chime player @a[distance=..16] ~ ~1.2 ~ 0.9 1.15
 particle minecraft:cherry_leaves ~ ~1.7 ~ 0.55 0.45 0.55 0.03 12 force
 particle minecraft:heart ~ ~1.5 ~ 0.4 0.35 0.4 0.02 4 force
 particle minecraft:happy_villager ~ ~1.3 ~ 0.4 0.35 0.4 0.02 8 force
