@@ -334,7 +334,7 @@
   .act-toast{text-align:center;margin:8px 0 0;min-height:18px;font-size:12.5px;color:#86efac;letter-spacing:.06em}
 
   /* 宠物卡操作行：保持原探针按钮视觉语言 */
-  .pet-actions{position:relative;z-index:1;display:flex;gap:8px;margin-top:13px}
+  .pet-actions{position:relative;z-index:1;display:flex;gap:8px;margin-top:13px;flex-wrap:wrap}
   .pet-actions .probe-btn{margin-top:0;flex:1.2;padding:9px 10px;white-space:nowrap;letter-spacing:.14em;text-indent:.14em}
   .pet-actions .card-btn{flex:1;padding:9px 10px;white-space:nowrap;letter-spacing:.08em;text-indent:.08em;color:#c7d2fe}
   .pet-actions .card-btn:hover{border-color:rgba(252,211,77,.42);color:#fef3c7;background:rgba(251,191,36,.08)}
@@ -418,6 +418,19 @@
     font-size:13px;color:#c7d2fe;text-decoration:none;background:rgba(255,255,255,.06);border:1px solid rgba(199,210,254,.24);
     transition:background .2s ease,color .2s ease}
   .visit-back:hover{background:rgba(255,255,255,.12);color:#fff}
+
+  /* 晨报 / 性格徽章 / 证书卡（本轮新增） */
+  .morning{grid-column:1/-1;margin-top:0;border-color:rgba(147,197,253,.3)}
+  .morning-summary{margin:4px 0 10px;font-family:"Noto Serif SC",serif;font-size:16px;line-height:1.7;color:#f8fafc}
+  .morning-list{list-style:none;margin:0;padding:0}
+  .morning-list li{padding:8px 6px;border-bottom:1px dashed rgba(199,210,254,.16);font-size:14px;line-height:1.6;color:#dbeafe}
+  .morning-list li:last-child{border-bottom:none}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .badge-chip{display:inline-flex;align-items:center;gap:3px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;
+    color:#fde68a;background:rgba(252,211,77,.1);border:1px solid rgba(252,211,77,.35)}
+  .cert-btns{display:flex;gap:10px;justify-content:center;margin-top:12px}
+  #certCopyBtn,#certDownloadBtn{padding:9px 18px;border-radius:999px;cursor:pointer;font:inherit;font-weight:700;
+    color:#1e1b4b;background:linear-gradient(180deg,#fde68a,#fbbf24);border:1px solid rgba(255,255,255,.42)}
 </style>
 </head>
 <body>
@@ -436,11 +449,19 @@
     <div class="actions">
       <button type="button" class="act-btn" id="exportCsvBtn" aria-label="导出机器与账号清单 CSV">📥 导出清单</button>
       <button type="button" class="act-btn" id="demoToggleBtn" aria-pressed="false">🎭 演示模式</button>
+      <button type="button" class="act-btn" id="familyBtn" aria-label="下载全家福合影">📸 全家福</button>
     </div>
     <p class="data-mode" id="dataMode"></p>
     <p class="act-toast" id="actionToast" role="status" aria-live="polite"></p>
   </header>
   <main>
+    <section class="diary morning" aria-label="今日晨报">
+      <div class="sec-head">
+        <div><h2>🌅 今日晨报</h2><p>昨夜园子发生了什么</p></div>
+        <div class="rule"></div><span class="hint">探针历史快照对比</span>
+      </div>
+      <div id="morningReport"></div>
+    </section>
     <section class="garden" aria-label="服务器宠物园">
       <div class="sec-head">
         <div><h2>🌿 宠物园</h2><p>服务器们在此安居，续费即喂食</p></div>
@@ -466,6 +487,7 @@
   </section>
   <footer id="footer"></footer>
 </div>
+<div id="certMount"></div>
 <div class="obit-overlay" id="obitOverlay" hidden>
   <div class="obit" role="dialog" aria-modal="true" aria-labelledby="obitName">
     <button type="button" class="obit-close" id="obitClose" aria-label="关闭讣告">✕</button>
@@ -581,6 +603,17 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
       {name:'示例猫头鹰',region:'示例地区E',species:'猫头鹰',cpu_cores:2,memory_gb:2,disk_gb:30,monthly_traffic_gb:500,expire_date:isoIn(3),auto_renew:false,online:true,vitality:12,load1:0.18,memory_used_pct:50,disk_used_pct:52,uptime_seconds:41*86400+2*3600},
       {name:'示例企鹅',region:'示例地区F',species:'企鹅',cpu_cores:1,memory_gb:1,disk_gb:20,monthly_traffic_gb:500,expire_date:isoIn(60),auto_renew:true,online:false,vitality:0}
     ],
+    history:[{date:isoIn(-1),pets:[
+      {name:'示例熊猫',online:true,load1:0.30,memory_used_pct:58,disk_used_pct:37,vitality:76,days_to_expire:14},
+      {name:'示例柴犬',online:true,load1:0.44,memory_used_pct:41,disk_used_pct:45,vitality:89,days_to_expire:341},
+      {name:'示例小鹰',online:true,load1:0.28,memory_used_pct:81,disk_used_pct:57,vitality:38,days_to_expire:20},
+      {name:'示例老牛',online:true,load1:0.40,memory_used_pct:52,disk_used_pct:88,vitality:48,days_to_expire:91},
+      {name:'示例猫头鹰',online:true,load1:0.16,memory_used_pct:49,disk_used_pct:52,vitality:14,days_to_expire:4},
+      {name:'示例企鹅',online:false,load1:null,memory_used_pct:null,disk_used_pct:null,vitality:0,days_to_expire:61}
+    ],accounts:[
+      {name:'示例免费线一号',status:'alive',quota_left:860},
+      {name:'示例绘图线',status:'dying',quota_left:60}
+    ]}],
     accounts:[
       {name:'示例免费线一号',status:'alive',quota_left:800,quota_total:1000,reset_at:'每天 00:00',expire_date:isoIn(21),note:'状态备注'},
       {name:'示例绘图线',status:'dying',quota_left:45,quota_total:1000,reset_at:'每月 1 日',expire_date:isoIn(7),note:'额度告急，准备续费'},
@@ -825,6 +858,955 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
     });
   }
 
+  /* ===== 本轮新增：性格徽章 / 晨报 / 证书卡 / 全家福 ===== */
+/* ============ 通用小工具（ES5） ============ */
+function isArr(v) { return Object.prototype.toString.call(v) === '[object Array]'; }
+function num(v, fb) {
+  if (typeof v === 'number' && !isNaN(v)) { return v; }
+  if (typeof v === 'string' && v !== '' && !isNaN(Number(v))) { return Number(v); }
+  return fb;
+}
+function roundN(v, n) {
+  if (typeof v !== 'number' || isNaN(v)) { return 0; }
+  var f = Math.pow(10, n || 0);
+  return Math.round(v * f) / f;
+}
+function dayStr(d) {
+  if (!d || typeof d.getFullYear !== 'function') { return ''; }
+  var y = d.getFullYear();
+  var m = d.getMonth() + 1;
+  var dd = d.getDate();
+  return y + '-' + (m < 10 ? '0' + m : m) + '-' + (dd < 10 ? '0' + dd : dd);
+}
+function addDays(d, n) {
+  var r = new Date(d.getTime());
+  r.setDate(r.getDate() + (n || 0));
+  return r;
+}
+function sub10(s) {
+  if (!s) { return ''; }
+  return String(s).slice(0, 10);
+}
+function safeDays(iso) {
+  if (!iso) { return null; }
+  var d = null;
+  try { d = daysUntil(iso); } catch (e) { d = null; }
+  if (typeof d !== 'number' || isNaN(d)) { return null; }
+  return d;
+}
+function diff(a, b) {
+  var x = num(a, null);
+  var y = num(b, null);
+  if (x === null || y === null) { return 0; }
+  return x - y;
+}
+
+/* ============ 功能一：性格徽章 ============ */
+/* 所有阈值集中一处，方便按园区口味整体调节 */
+var BADGE_RULES = {
+  /* 负载紧张度阈值：load1 / cpu_cores 达到该值视为「很忙」 */
+  busyLoadRatio: 0.8,
+  /* 内存使用率阈值（%）：达到该值视为「很忙」 */
+  busyMemPct: 85,
+  /* 躺平判定：负载比低于该值，且内存低于躺平内存阈值 */
+  idleLoadRatio: 0.2,
+  idleMemPct: 50,
+  /* 月流量阈值（GB）：达到该值触发「大胃王」 */
+  trafficGb: 1000,
+  /* 磁盘使用率阈值（%）：达到该值触发「大胃王」 */
+  diskPct: 85,
+  /* 续命钉子户：距到期天数 <= 该值，且 >= 0 */
+  expiringDays: 7,
+  /* 新生儿：运行时长低于该秒数（7 天） */
+  newbornSeconds: 7 * 24 * 3600,
+  /* 老寿星：运行时长高于该秒数（180 天） */
+  veteranSeconds: 180 * 24 * 3600,
+  /* 徽章最多展示数量 */
+  maxBadges: 3
+};
+
+/*
+ * 返回 [{icon, label, title}]，最多 3 个，按优先级：
+ * 躺平大师 > 劳模 > 大胃王 > 续命钉子户 > 新生儿 > 老寿星
+ * 离线时只给「躺平大师」
+ */
+function badgesOf(p) {
+  var out = [];
+  if (!p || typeof p !== 'object') { return out; }
+
+  var online = !!p.online;
+  var cores = num(p.cpu_cores, 0);
+  var load1 = num(p.load1, 0);
+  var memPct = num(p.memory_used_pct, 0);
+  var diskPct = num(p.disk_used_pct, 0);
+  var traffic = num(p.monthly_traffic_gb, 0);
+  var upSec = num(p.uptime_seconds, 0);
+  /* cpu_cores 为 0 或缺失时，负载比按 0 处理，避免除零 */
+  var ratio = cores > 0 ? (load1 / cores) : 0;
+  var left = safeDays(p.expire_date);
+
+  /* 离线：只给躺平大师，直接返回 */
+  if (!online) {
+    out.push({
+      icon: '💤',
+      label: '躺平大师',
+      title: '当前离线，整只趴着不动，谁也叫不醒'
+    });
+    return out;
+  }
+
+  /* 1. 躺平大师：在线但负载比 < 0.2 且内存 < 50% */
+  if (ratio < BADGE_RULES.idleLoadRatio && memPct < BADGE_RULES.idleMemPct) {
+    out.push({
+      icon: '💤',
+      label: '躺平大师',
+      title: '负载比 ' + roundN(ratio, 2) + ' < ' + BADGE_RULES.idleLoadRatio +
+        '，内存 ' + roundN(memPct, 1) + '% < ' + BADGE_RULES.idleMemPct + '%，摸鱼中'
+    });
+  }
+
+  /* 2. 劳模：负载比 >= 0.8 或内存 >= 85% */
+  if (ratio >= BADGE_RULES.busyLoadRatio || memPct >= BADGE_RULES.busyMemPct) {
+    out.push({
+      icon: '🔥',
+      label: '劳模',
+      title: '负载比 ' + roundN(ratio, 2) + '（阈值 ' + BADGE_RULES.busyLoadRatio + '）' +
+        '，内存 ' + roundN(memPct, 1) + '%（阈值 ' + BADGE_RULES.busyMemPct + '%），正在猛干'
+    });
+  }
+
+  /* 3. 大胃王：月流量 >= 1000GB 或磁盘 >= 85% */
+  if (traffic >= BADGE_RULES.trafficGb || diskPct >= BADGE_RULES.diskPct) {
+    out.push({
+      icon: '🍚',
+      label: '大胃王',
+      title: '月流量 ' + roundN(traffic, 1) + 'GB（阈值 ' + BADGE_RULES.trafficGb + 'GB）' +
+        '，磁盘 ' + roundN(diskPct, 1) + '%（阈值 ' + BADGE_RULES.diskPct + '%），吃得很多'
+    });
+  }
+
+  /* 4. 续命钉子户：在线且距到期天数在 0 ~ 7 之间 */
+  if (left !== null && left >= 0 && left <= BADGE_RULES.expiringDays) {
+    out.push({
+      icon: '📌',
+      label: '续命钉子户',
+      title: '距到期还有 ' + left + ' 天（窗口 ' + BADGE_RULES.expiringDays + ' 天），在线硬撑'
+    });
+  }
+
+  /* 5. 新生儿：运行时长 < 7 天 */
+  if (upSec < BADGE_RULES.newbornSeconds) {
+    out.push({
+      icon: '🍼',
+      label: '新生儿',
+      title: '已运行 ' + roundN(upSec / 86400, 1) + ' 天，不足 ' +
+        roundN(BADGE_RULES.newbornSeconds / 86400, 0) + ' 天，刚出生'
+    });
+  }
+
+  /* 6. 老寿星：运行时长 > 180 天 */
+  if (upSec > BADGE_RULES.veteranSeconds) {
+    out.push({
+      icon: '🎂',
+      label: '老寿星',
+      title: '已运行 ' + roundN(upSec / 86400, 1) + ' 天，超过 ' +
+        roundN(BADGE_RULES.veteranSeconds / 86400, 0) + ' 天，元老级'
+    });
+  }
+
+  return out.slice(0, BADGE_RULES.maxBadges);
+}
+
+/* 返回徽章 HTML 串，span.badge-chip，title 写判定说明，内容已 esc；无徽章返回空串 */
+function badgesHTML(p) {
+  var list = badgesOf(p);
+  if (!list.length) { return ''; }
+  var html = '';
+  for (var i = 0; i < list.length; i++) {
+    var b = list[i];
+    html += '<span class="badge-chip" title="' + esc(b.title) + '">' +
+      esc(b.icon) + ' ' + esc(b.label) + '</span>';
+  }
+  return html;
+}
+
+/* ============ 功能二：晨报 ============ */
+/*
+ * 返回晨报区内部 HTML：
+ *   <p class="morning-summary">…</p>
+ *   <ul class="morning-list"><li>…</li>…</ul>
+ * 任何字段缺失都不抛异常
+ */
+function morningReportHTML(data, patsToday) {
+  data = (data && typeof data === 'object') ? data : {};
+  var pets = isArr(data.pets) ? data.pets : [];
+  var accounts = isArr(data.accounts) ? data.accounts : [];
+  var history = isArr(data.history) ? data.history : [];
+  var pats = (patsToday && typeof patsToday === 'object') ? patsToday : {};
+
+  var now = new Date();
+  var todayStr = dayStr(now);
+  var yestStr = dayStr(addDays(now, -1));
+
+  /* —— 取日期早于今天的最后一项作为昨日快照（history 升序，仍做兼容取最大日期） —— */
+  var ySnap = null;
+  var yDate = '';
+  for (var i = 0; i < history.length; i++) {
+    var h = history[i];
+    if (!h || typeof h !== 'object') { continue; }
+    var hd = sub10(h.date);
+    if (hd && hd < todayStr && hd >= yDate) {
+      ySnap = h;
+      yDate = hd;
+    }
+  }
+
+  /* —— 对比当前 pets 与昨日快照，找内存/磁盘/负载变化绝对值最大的一只 —— */
+  var change = null;
+  if (ySnap && isArr(ySnap.pets) && pets.length) {
+    var yMap = {};
+    for (var j = 0; j < ySnap.pets.length; j++) {
+      var yp = ySnap.pets[j];
+      if (yp && yp.name) { yMap[yp.name] = yp; }
+    }
+    var bestAbs = -1;
+    for (var k = 0; k < pets.length; k++) {
+      var p = pets[k];
+      if (!p || !p.name) { continue; }
+      var yp2 = yMap[p.name];
+      if (!yp2) { continue; }
+      var metrics = [
+        { kind: 'mem', delta: diff(p.memory_used_pct, yp2.memory_used_pct) },
+        { kind: 'disk', delta: diff(p.disk_used_pct, yp2.disk_used_pct) },
+        { kind: 'load', delta: diff(p.load1, yp2.load1) }
+      ];
+      for (var m = 0; m < metrics.length; m++) {
+        var absVal = Math.abs(metrics[m].delta);
+        if (absVal > bestAbs) {
+          bestAbs = absVal;
+          change = { name: p.name, kind: metrics[m].kind, delta: metrics[m].delta };
+        }
+      }
+    }
+    if (bestAbs <= 0) { change = null; }
+  }
+
+  /* —— 变化描述文字（名字已 esc） —— */
+  var changeText = '';
+  if (change) {
+    var dv = roundN(Math.abs(change.delta), 1);
+    if (change.kind === 'mem') {
+      changeText = esc(change.name) + '内存' + (change.delta >= 0 ? '涨了' : '掉了') + dv + '个点';
+    } else if (change.kind === 'disk') {
+      changeText = esc(change.name) + '磁盘' + (change.delta >= 0 ? '涨了' : '掉了') + dv + '个点';
+    } else {
+      changeText = esc(change.name) + '负载' + (change.delta >= 0 ? '涨了' : '降了') + dv;
+    }
+  }
+
+  /* —— 7 天内到期：宠物与账号 —— */
+  var expPets = [];
+  var expAccounts = [];
+  var diedNew = [];
+
+  for (var x = 0; x < pets.length; x++) {
+    var pp = pets[x];
+    if (!pp || typeof pp !== 'object') { continue; }
+    var dPet = safeDays(pp.expire_date);
+    if (dPet !== null && dPet >= 0 && dPet <= BADGE_RULES.expiringDays) {
+      expPets.push({
+        pet: pp,
+        name: pp.name || '未命名宠物',
+        days: dPet,
+        iso: pp.expire_date
+      });
+    }
+  }
+
+  for (var y = 0; y < accounts.length; y++) {
+    var aa = accounts[y];
+    if (!aa || typeof aa !== 'object') { continue; }
+    var dAcc = safeDays(aa.expire_date);
+    if (dAcc !== null && dAcc >= 0 && dAcc <= BADGE_RULES.expiringDays) {
+      expAccounts.push({
+        name: aa.name || '未命名账号',
+        days: dAcc,
+        iso: aa.expire_date
+      });
+    }
+    /* 今天或昨天 died_at 的新阵亡账号 */
+    if (aa.died_at) {
+      var dd = sub10(aa.died_at);
+      if (dd && (dd === todayStr || dd === yestStr)) {
+        diedNew.push(aa);
+      }
+    }
+  }
+
+  /* —— 汇总被摸次数 —— */
+  var patTotal = 0;
+  var patList = [];
+  for (var key in pats) {
+    if (Object.prototype.hasOwnProperty.call(pats, key)) {
+      var cnt = num(pats[key], 0);
+      if (cnt > 0) {
+        patTotal += cnt;
+        patList.push({ name: key, count: cnt });
+      }
+    }
+  }
+  patList.sort(function (a, b) { return b.count - a.count; });
+
+  /* —— 一句人话总结 —— */
+  var hasSnap = !!ySnap;
+  var summary;
+  if (!hasSnap) {
+    summary = '晨报还在攒数据，探针跑满两天后这里会对比昨夜变化。';
+  } else {
+    var parts = [];
+    parts.push('昨夜园子总体平稳');
+    if (changeText) { parts.push(changeText); }
+    if (expPets.length) { parts.push(expPets.length + ' 只宠物 7 天内到期'); }
+    if (expAccounts.length) { parts.push(expAccounts.length + ' 个账号 7 天内到期'); }
+    if (diedNew.length) { parts.push(diedNew.length + ' 个账号新阵亡'); }
+    if (patTotal > 0) { parts.push('今天被摸了 ' + patTotal + ' 次'); }
+    summary = parts.join('，') + '。';
+  }
+
+  /* —— 列表条目 —— */
+  var items = [];
+
+  /* 变化条目 */
+  if (change && changeText) {
+    items.push((change.delta >= 0 ? '📈 ' : '📉 ') + changeText);
+  }
+
+  /* 到期宠物条目 */
+  for (var ei = 0; ei < expPets.length; ei++) {
+    var ep = expPets[ei];
+    var face = '';
+    try { face = (typeof faceOf === 'function') ? faceOf(ep.pet) : ''; } catch (e1) { face = ''; }
+    if (face) { face = String(face) + ' '; }
+    var dayTxt = ep.days === 0 ? '今天到期' : ('还有 ' + ep.days + ' 天到期');
+    var dateTxt = ep.iso ? ('（' + esc(sub10(ep.iso)) + '）') : '';
+    items.push('⏳ ' + face + esc(ep.name) + ' ' + dayTxt + dateTxt);
+  }
+
+  /* 到期账号条目 */
+  for (var ai = 0; ai < expAccounts.length; ai++) {
+    var ea = expAccounts[ai];
+    var dayAccTxt = ea.days === 0 ? '今天到期' : ('还有 ' + ea.days + ' 天到期');
+    var dateAccTxt = ea.iso ? ('（' + esc(sub10(ea.iso)) + '）') : '';
+    items.push('🔑 ' + esc(ea.name) + ' ' + dayAccTxt + dateAccTxt);
+  }
+
+  /* 新阵亡条目 */
+  for (var di = 0; di < diedNew.length; di++) {
+    var da = diedNew[di];
+    var tomb = '🪦 ' + esc(da.name || '匿名账号') + ' 走了';
+    if (da.cause) { tomb += '（' + esc(da.cause) + '）'; }
+    if (da.epitaph) { tomb += '：' + esc(da.epitaph); }
+    items.push(tomb);
+  }
+
+  /* 被摸条目 */
+  if (patTotal > 0) {
+    var patTxt = '🐾 今天被摸了 ' + patTotal + ' 次';
+    if (patList.length && patList[0]) {
+      patTxt += '，最受欢迎的是 ' + esc(patList[0].name) + '（' + patList[0].count + ' 次）';
+    }
+    items.push(patTxt);
+  }
+
+  /* 什么都没有时兜底一条 */
+  if (!items.length) {
+    items.push('🌤 今天园子风平浪静。');
+  }
+
+  /* —— 组装 HTML —— */
+  var html = '<p class="morning-summary">' + summary + '</p><ul class="morning-list">';
+  for (var li = 0; li < items.length; li++) {
+    html += '<li>' + items[li] + '</li>';
+  }
+  html += '</ul>';
+  return html;
+}
+
+/* ================= 通用小工具 ================= */
+var SERIF_FONT = '"Songti SC","SimSun","STSong",serif';
+var EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+/* 按码点拆分字符串，避免 emoji 代理对被拆断 */
+function splitChars(s) {
+  var out = [], i = 0, code, next;
+  s = String(s == null ? '' : s);
+  while (i < s.length) {
+    code = s.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < s.length) {
+      next = s.charCodeAt(i + 1);
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        out.push(s.substr(i, 2));
+        i += 2;
+        continue;
+      }
+    }
+    out.push(s.charAt(i));
+    i++;
+  }
+  return out;
+}
+
+/* 自动换行：调用前必须先设置 ctx.font */
+function wrapText(ctx, text, maxWidth) {
+  var chars = splitChars(text);
+  var lines = [], cur = '', i, test;
+  for (i = 0; i < chars.length; i++) {
+    if (chars[i] === '\n') { lines.push(cur); cur = ''; continue; }
+    test = cur + chars[i];
+    if (cur !== '' && ctx.measureText(test).width > maxWidth) {
+      lines.push(cur);
+      cur = chars[i];
+    } else {
+      cur = test;
+    }
+  }
+  if (cur !== '' || lines.length === 0) lines.push(cur);
+  return lines;
+}
+
+/* 截断到最大字符数 + 最大宽度，调用前必须设置 ctx.font */
+function truncate(ctx, text, maxChars, maxWidth) {
+  text = String(text == null ? '' : text);
+  var chars = splitChars(text);
+  var out = chars.length > maxChars ? chars.slice(0, maxChars).join('') + '…' : text;
+  if (ctx.measureText(out).width > maxWidth) {
+    var cs = splitChars(out);
+    while (cs.length > 0 && ctx.measureText(cs.join('') + '…').width > maxWidth) {
+      cs.pop();
+    }
+    out = cs.join('') + '…';
+  }
+  return out;
+}
+
+/* 按宽度自适应截断 */
+function fitText(ctx, text, maxWidth) {
+  return truncate(ctx, text, 9999, maxWidth);
+}
+
+/* 线性同余伪随机，保证画面每次一致 */
+function makeRand(seed) {
+  var s = seed || 1;
+  return function () {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+}
+
+/* 圆角矩形路径 */
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/* 文件名日期戳 YYYYMMDD */
+function fileStamp(d) {
+  var y = d.getFullYear(), m = d.getMonth() + 1, dd = d.getDate();
+  return '' + y + (m < 10 ? '0' + m : m) + (dd < 10 ? '0' + dd : dd);
+}
+
+/* ================= 功能一：证书卡 ================= */
+
+var certBoundOverlay = null;                 /* 已绑定事件的遮罩元素，防重复绑定 */
+var certCurrent = { kind: 'renew', info: {} };/* 当前证书状态，供按钮回调读取 */
+
+/* 返回弹窗 HTML 字符串，由调用方插入页面 */
+function certCardHTML() {
+  var html = [];
+  html.push('<div id="certOverlay" class="obit-overlay" hidden style="display:none;">');
+  html.push('  <div class="obit" style="position:relative;max-width:900px;width:92vw;">');
+  html.push('    <button type="button" id="certClose" class="obit-close" aria-label="关闭">×</button>');
+  html.push('    <canvas id="certCanvas" width="900" height="560" style="width:100%;height:auto;border-radius:12px;display:block;"></canvas>');
+  html.push('    <div style="display:flex;gap:10px;justify-content:center;margin-top:12px;">');
+  html.push('      <button type="button" id="certCopyBtn">复制文本</button>');
+  html.push('      <button type="button" id="certDownloadBtn">下载图片</button>');
+  html.push('    </div>');
+  html.push('  </div>');
+  html.push('</div>');
+  return html.join('\n');
+}
+
+/* 证书四角纹饰 */
+function drawCornerDeco(ctx, x, y, dx, dy) {
+  ctx.strokeStyle = '#b08b47';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + dx * 46, y + dy * 8);
+  ctx.lineTo(x + dx * 8, y + dy * 8);
+  ctx.lineTo(x + dx * 8, y + dy * 46);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + dx * 38, y + dy * 18);
+  ctx.lineTo(x + dx * 18, y + dy * 18);
+  ctx.lineTo(x + dx * 18, y + dy * 38);
+  ctx.stroke();
+  ctx.fillStyle = '#b08b47';
+  ctx.beginPath();
+  ctx.arc(x + dx * 12, y + dy * 12, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/* 文本块字体拼装 */
+function blockFont(b, scale) {
+  var size = Math.max(10, Math.round(b.size * scale));
+  return (b.italic ? 'italic ' : '') + (b.weight ? b.weight + ' ' : '') + size + 'px ' + SERIF_FONT;
+}
+
+/* 在 [top, top+maxH] 内居中绘制一组文本块，自动换行、自动缩字号防溢出 */
+function drawBlocks(ctx, blocks, cx, top, maxH) {
+  var scale = 1, k, i, j, b, lines, total, y, lineH, work = [];
+
+  for (k = 0; k < 5; k++) {
+    work = [];
+    total = 0;
+    for (i = 0; i < blocks.length; i++) {
+      b = blocks[i];
+      ctx.font = blockFont(b, scale);
+      lines = wrapText(ctx, b.text, b.maxWidth);
+      if (b.maxLines && lines.length > b.maxLines) {
+        lines = lines.slice(0, b.maxLines);
+        lines[lines.length - 1] = truncate(ctx, lines[lines.length - 1] + '…', 9999, b.maxWidth);
+      }
+      lineH = Math.round(b.size * scale * (b.lh || 1.25));
+      work.push({
+        lines: lines,
+        lineH: lineH,
+        gap: Math.round((b.gap || 0) * scale),
+        font: blockFont(b, scale),
+        color: b.color || '#3a2a1a'
+      });
+      total += lines.length * lineH + (b.gap || 0) * scale;
+    }
+    if (total <= maxH || scale <= 0.6) break;
+    scale = Math.max(0.6, scale * (maxH / total) * 0.97);
+  }
+
+  y = top + Math.max(0, (maxH - total) / 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  for (i = 0; i < work.length; i++) {
+    ctx.font = work[i].font;
+    ctx.fillStyle = work[i].color;
+    for (j = 0; j < work[i].lines.length; j++) {
+      ctx.fillText(work[i].lines[j], cx, y + work[i].lineH * 0.82);
+      y += work[i].lineH;
+    }
+    y += work[i].gap;
+  }
+  return y;
+}
+
+/* 绘制证书 canvas */
+function drawCert(canvas, kind, info) {
+  if (!canvas || !canvas.getContext) return;
+  info = info || {};
+  var ctx = canvas.getContext('2d');
+  var W = canvas.width || 900;
+  var H = canvas.height || 560;
+  var cx = W / 2;
+  var isDeath = (kind === 'death');
+  var rnd = makeRand(20240501);
+  var i, px, py, blocks = [], name, speciesLine, daysLine, dateLine;
+
+  /* 米黄纸底 */
+  ctx.fillStyle = '#f8f2e0';
+  ctx.fillRect(0, 0, W, H);
+
+  /* 轻微纸纹颗粒 */
+  ctx.fillStyle = 'rgba(168,140,80,0.10)';
+  for (i = 0; i < 220; i++) {
+    px = 40 + rnd() * (W - 80);
+    py = 40 + rnd() * (H - 80);
+    ctx.beginPath();
+    ctx.arc(px, py, 1 + rnd() * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* 双线边框 */
+  ctx.strokeStyle = '#8c6b34';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(30, 30, W - 60, H - 60);
+  ctx.strokeStyle = '#b08b47';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(46, 46, W - 92, H - 92);
+
+  /* 四角纹饰 */
+  drawCornerDeco(ctx, 54, 54, 1, 1);
+  drawCornerDeco(ctx, W - 54, 54, -1, 1);
+  drawCornerDeco(ctx, 54, H - 54, 1, -1);
+  drawCornerDeco(ctx, W - 54, H - 54, -1, -1);
+
+  /* 标题 */
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = isDeath ? '#2b2118' : '#9b1c1c';
+  ctx.font = 'bold 62px ' + SERIF_FONT;
+  ctx.fillText(isDeath ? '死亡证明' : '续命成功', cx, 122);
+
+  /* 标题下装饰线 + 菱形 */
+  ctx.strokeStyle = '#b08b47';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - 132, 142);
+  ctx.lineTo(cx - 16, 142);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx + 16, 142);
+  ctx.lineTo(cx + 132, 142);
+  ctx.stroke();
+  ctx.fillStyle = '#b08b47';
+  ctx.beginPath();
+  ctx.moveTo(cx, 134);
+  ctx.lineTo(cx + 8, 142);
+  ctx.lineTo(cx, 150);
+  ctx.lineTo(cx - 8, 142);
+  ctx.closePath();
+  ctx.fill();
+
+  /* 角色大头像 */
+  ctx.textBaseline = 'middle';
+  ctx.font = '78px ' + EMOJI_FONT;
+  ctx.fillStyle = '#000';
+  ctx.fillText(info.face || '🐾', cx, 196);
+
+  /* 正文文本块 */
+  name = info.name ? String(info.name) : '无名';
+  speciesLine = (info.species ? String(info.species) : '未知品种') + (info.garden ? ' · ' + String(info.garden) : '');
+  daysLine = info.days == null ? '' : (isDeath ? ('享年 ' + info.days + ' 天') : ('已存活 ' + info.days + ' 天'));
+  dateLine = info.dateText ? (isDeath ? ('卒于 ' + info.dateText) : ('新到期日 ' + info.dateText)) : '';
+
+  blocks.push({ text: name, size: 40, weight: 'bold', lh: 1.15, maxWidth: 560, maxLines: 1, color: '#2f2216', gap: 6 });
+  blocks.push({ text: speciesLine, size: 24, lh: 1.3, maxWidth: 560, maxLines: 1, color: '#6a563a', gap: 4 });
+  blocks.push({ text: daysLine, size: 26, weight: 'bold', lh: 1.3, maxWidth: 560, maxLines: 1, color: isDeath ? '#5c2a1e' : '#1f6b3a', gap: 4 });
+  if (dateLine) blocks.push({ text: dateLine, size: 22, lh: 1.35, maxWidth: 560, maxLines: 1, color: '#6a563a', gap: 4 });
+  if (isDeath && info.cause) {
+    blocks.push({ text: '死因：' + info.cause, size: 22, lh: 1.35, maxWidth: 560, maxLines: 2, color: '#3f3324', gap: 4 });
+  }
+  if (isDeath && info.epitaph) {
+    blocks.push({ text: '“' + info.epitaph + '”', size: 22, italic: true, lh: 1.35, maxWidth: 560, maxLines: 2, color: '#59462c' });
+  }
+
+  drawBlocks(ctx, blocks, cx, 246, 232);
+
+  /* 底部落款 */
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#7a6338';
+  ctx.font = '22px ' + SERIF_FONT;
+  ctx.fillText('云上生死簿 · 判官亲批', cx, 496);
+
+  /* 红色印章方块：判官（竖排） */
+  ctx.fillStyle = '#c0392b';
+  ctx.fillRect(W - 160, 400, 90, 90);
+  ctx.strokeStyle = '#8e1f14';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(W - 157, 403, 84, 84);
+  ctx.fillStyle = '#fff4e6';
+  ctx.font = 'bold 30px ' + SERIF_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('判', W - 115, 432);
+  ctx.fillText('官', W - 115, 464);
+  ctx.textBaseline = 'alphabetic';
+}
+
+/* 生成可复制纯文本 */
+function certText(kind, info) {
+  info = info || {};
+  var isDeath = (kind === 'death');
+  var lines = [];
+  lines.push(isDeath ? '【死亡证明】' : '【续命成功】');
+  if (info.name) lines.push('名字：' + info.name);
+  if (info.species) lines.push('品种：' + info.species);
+  if (info.garden) lines.push('园子：' + info.garden);
+  if (info.days != null) lines.push((isDeath ? '享年：' : '已存活：') + info.days + ' 天');
+  if (info.dateText) lines.push((isDeath ? '卒于：' : '新到期日：') + info.dateText);
+  if (isDeath && info.cause) lines.push('死因：' + info.cause);
+  if (isDeath && info.epitaph) lines.push('墓志铭：' + info.epitaph);
+  lines.push('—— 云上生死簿 · 判官亲批 ——');
+  return lines.join('\n');
+}
+
+/* 关闭弹窗 */
+function closeCert() {
+  var overlay = document.getElementById('certOverlay');
+  if (!overlay) return;
+  overlay.setAttribute('hidden', 'hidden');
+  overlay.style.display = 'none';
+}
+
+/* 复制证书文本：优先 clipboard，失败走 textarea */
+function copyCertText(text) {
+  var fallback = function () {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'readonly');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    showToast(ok ? '证书文本已复制' : '复制失败，请手动选择文本');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      navigator.clipboard.writeText(text).then(function () {
+        showToast('证书文本已复制');
+      }, fallback);
+    } catch (e) {
+      fallback();
+    }
+  } else {
+    fallback();
+  }
+}
+
+/* 下载证书 PNG */
+function downloadCert() {
+  var canvas = document.getElementById('certCanvas');
+  if (!canvas) return;
+  var raw = (certCurrent.info && certCurrent.info.name) ? String(certCurrent.info.name) : 'pet';
+  var safe = raw.replace(/[\\/:*?"<>|\s]+/g, '_');
+  var url = canvas.toDataURL('image/png');
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'yunshang-cert-' + safe + '.png';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showToast('证书已开始下载');
+}
+
+/* 绑定一次事件（遮罩/关闭按钮/Esc/复制/下载） */
+function bindCertEvents(overlay) {
+  var closeBtn = document.getElementById('certClose');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      closeCert();
+    }, false);
+  }
+
+  overlay.addEventListener('click', function (e) {
+    if (e.target === overlay) closeCert();
+  }, false);
+
+  document.addEventListener('keydown', function (e) {
+    var ov = document.getElementById('certOverlay');
+    if (!ov || ov.hasAttribute('hidden')) return;
+    var key = e.key || '';
+    if (key === 'Escape' || key === 'Esc' || e.keyCode === 27) closeCert();
+  }, false);
+
+  var copyBtn = document.getElementById('certCopyBtn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      copyCertText(certText(certCurrent.kind, certCurrent.info));
+    }, false);
+  }
+
+  var dlBtn = document.getElementById('certDownloadBtn');
+  if (dlBtn) {
+    dlBtn.addEventListener('click', downloadCert, false);
+  }
+}
+
+/* 打开证书弹窗 */
+function openCert(kind, info) {
+  var overlay = document.getElementById('certOverlay');
+  if (!overlay) return;
+
+  certCurrent.kind = kind || 'renew';
+  certCurrent.info = info || {};
+
+  overlay.removeAttribute('hidden');
+  overlay.style.display = 'flex';
+
+  var canvas = document.getElementById('certCanvas');
+  if (canvas) drawCert(canvas, certCurrent.kind, certCurrent.info);
+
+  /* 只绑定一次，换 DOM 时才重新绑定 */
+  if (certBoundOverlay !== overlay) {
+    certBoundOverlay = overlay;
+    bindCertEvents(overlay);
+  }
+}
+
+/* ================= 功能二：全家福 ================= */
+
+/* 夜空星星 */
+function drawStars(ctx, W, H, count) {
+  var rnd = makeRand(777888);
+  var i, x, y, r, a;
+  for (i = 0; i < count; i++) {
+    x = rnd() * W;
+    y = rnd() * H;
+    r = 0.6 + rnd() * 1.7;
+    a = 0.25 + rnd() * 0.7;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = r > 1.5 ? '#fff6cf' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* 生成并下载全家福 */
+function downloadFamilyPhoto(data, gardenName) {
+  data = data || {};
+  var pets = data.pets || [];
+  var accounts = data.accounts || [];
+  var members = [];
+  var i, p, a, st;
+
+  /* 宠物入画 */
+  for (i = 0; i < pets.length; i++) {
+    p = pets[i] || {};
+    members.push({
+      name: p.name ? String(p.name) : '无名',
+      emoji: faceOf(p),
+      dim: (p.online === false || p.online === 0),
+      kind: 'pet'
+    });
+  }
+
+  /* 账号中 status 为 dead/coma 的用墓碑表示 */
+  for (i = 0; i < accounts.length; i++) {
+    a = accounts[i] || {};
+    st = String(a.status || '').toLowerCase();
+    if (st === 'dead' || st === 'coma') {
+      members.push({
+        name: a.name ? String(a.name) : '无名',
+        emoji: '🪦',
+        dim: false,
+        kind: 'tomb'
+      });
+    }
+  }
+
+  if (members.length === 0) {
+    showToast('还没有可以入画的成员');
+    return;
+  }
+
+  var cols = 6;
+  var rows = Math.ceil(members.length / cols);
+  var cellW = 200;
+  var cellH = 220;
+  var headH = 170;
+  var footH = 90;
+  var W = cols * cellW;                     /* 固定 1200 */
+  var H = headH + rows * cellH + footH;
+
+  var canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  var ctx = canvas.getContext('2d');
+
+  /* 深蓝夜空底 */
+  var grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#081228');
+  grad.addColorStop(0.55, '#0e2450');
+  grad.addColorStop(1, '#16305e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  /* 星星点缀 */
+  var starCount = Math.round((W * H) / 6000);
+  if (starCount > 240) starCount = 240;
+  if (starCount < 40) starCount = 40;
+  drawStars(ctx, W, H, starCount);
+
+  /* 顶部标题 + 日期 */
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = 'bold 52px ' + SERIF_FONT;
+  ctx.fillText(fitText(ctx, (gardenName ? String(gardenName) : '我的园子') + ' 全家福', W - 140), W / 2, 92);
+
+  ctx.fillStyle = '#9fb4d8';
+  ctx.font = '26px ' + SERIF_FONT;
+  ctx.fillText(fmtDate(fmtIso(new Date())), W / 2, 138);
+
+  /* 成员网格 */
+  var startY = headH;
+  for (i = 0; i < members.length; i++) {
+    var m = members[i];
+    var col = i % cols;
+    var row = Math.floor(i / cols);
+    var cx = col * cellW + cellW / 2;
+    var cy = startY + row * cellH;
+
+    ctx.globalAlpha = m.dim ? 0.38 : 1;
+
+    /* 卡片底 */
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    roundRect(ctx, cx - 78, cy + 20, 156, 176, 18);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, cx - 78, cy + 20, 156, 176, 18);
+    ctx.stroke();
+
+    /* emoji 大图 */
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '72px ' + EMOJI_FONT;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(m.emoji, cx, cy + 92);
+
+    /* 名字，最多 8 字 */
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = '22px ' + SERIF_FONT;
+    ctx.fillStyle = m.dim ? '#8b98b4' : '#e8f0ff';
+    ctx.fillText(truncate(ctx, m.name, 8, cellW - 36), cx, cy + 170);
+
+    ctx.globalAlpha = 1;
+  }
+
+  /* 底部落款 */
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#7c92bb';
+  ctx.font = '24px ' + SERIF_FONT;
+  ctx.fillText('云上生死簿', W / 2, H - 38);
+
+  /* 触发下载 */
+  var stamp = fileStamp(new Date());
+  var url = canvas.toDataURL('image/png');
+  var link = document.createElement('a');
+  link.href = url;
+  link.download = 'yunshang-family-' + stamp + '.png';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  showToast('全家福已生成，共 ' + members.length + ' 位成员');
+}
+
   /* 原有宠物与墓地渲染逻辑保持不变 */
   function petView(p){
     var days=(p.days_to_expire!=null)?p.days_to_expire:daysUntil(p.expire_date);
@@ -887,7 +1869,22 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
       '</div><p class="probe-note">'+(isFallback?'示例数据 · 接入探针后实时刷新':'探针数据 · 定时刷新')+'</p></div>';
   }
 
-  var currentData=FALLBACK, currentIsDemo=true;
+  var currentData=FALLBACK, currentIsDemo=true, currentGarden='示例园子';
+  function loadPatsToday(){
+    try{
+      var raw=localStorage.getItem('yunshang_pats');
+      if(!raw) return {};
+      var obj=JSON.parse(raw);
+      return (obj&&obj.date===fmtIso(now)&&obj.counts)?obj.counts:{};
+    }catch(e){ return {}; }
+  }
+  function savePat(name){
+    try{
+      var counts=loadPatsToday();
+      counts[name]=(counts[name]||0)+1;
+      localStorage.setItem('yunshang_pats',JSON.stringify({date:fmtIso(now),counts:counts}));
+    }catch(e){}
+  }
   function setDemoBanner(isDemo){
     currentIsDemo=!!isDemo;
     var banner=document.getElementById('demoBanner');
@@ -900,10 +1897,13 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
     }
   }
 
-  function render(data,isFallback,isDemoMode){
+  function render(data,isFallback,isDemoMode,needGuide){
     currentData=data||FALLBACK;
     setDemoBanner(isDemoMode!=null?isDemoMode:isFallback);
     var gardenName=((data&&data.garden&&data.garden.nickname)||'').trim()||'示例园子';
+    currentGarden=gardenName;
+    var morningEl=document.getElementById('morningReport');
+    if(morningEl){ morningEl.innerHTML=morningReportHTML(data,loadPatsToday()); }
     var pets=data.pets||[], accounts=data.accounts||[];
     var aliveAcc=accounts.filter(function(a){return a.status==='alive'||a.status==='dying';});
     var deadAcc=accounts.filter(function(a){return a.status==='dead'||a.status==='coma';});
@@ -913,7 +1913,9 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
       '<div class="stat"><span class="k">存活宠物</span><span class="v">'+pets.filter(function(p){return p.online;}).length+' <small>只</small></span></div>'+
       '<div class="stat warn"><span class="k">今日阵亡</span><span class="v">'+todayDead+' <small>个</small></span></div>'+
       (longest?'<div class="stat gold"><span class="k">最长寿</span><span class="v">'+esc(longest.name)+' '+faceOf(longest)+'</span></div>':'');
-    document.getElementById('dataMode').textContent=isFallback?
+    document.getElementById('dataMode').textContent=needGuide?
+      '还没读到探针 data.json，当前是演示数据。下一步：复制 config.example.yaml 为 config.yaml 填上你的服务器，跑 python3 probe.py 生成 data.json，再刷新本页。':
+      isFallback?
       '当前为演示模式 · 内置虚构示例数据（纯静态运行，不依赖探针后端）':
       '数据更新于 '+(data.generated_at?new Date(data.generated_at*1000).toLocaleString('zh-CN'):'刚刚');
 
@@ -928,7 +1930,9 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
         '<div class="pet-top">'+
           '<button type="button" class="face" aria-label="摸摸'+esc(v.name)+'"><span class="body">'+v.face+'</span></button>'+
           '<div><h3>'+esc(v.name)+'<span class="tag '+v.tagCls+'">'+esc(v.tag)+'</span></h3>'+
-          '<p class="meta">'+esc(v.meta)+'</p></div></div>'+
+          '<p class="meta">'+esc(v.meta)+'</p>'+
+          (badgesHTML(p)?'<div class="badges">'+badgesHTML(p)+'</div>':'')+
+          '</div></div>'+
         '<p class="bubble">'+esc(v.bubble)+'</p>'+
         '<div class="stamina"><span class="lab">体力</span>'+
           '<div class="bar" role="img" aria-label="体力 '+v.stamina+'%"><i class="'+barCls(v.stamina)+'" data-w="'+v.stamina+'"></i></div>'+
@@ -937,12 +1941,13 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
         '<div class="pet-actions">'+
           '<button type="button" class="probe-btn" aria-expanded="false" aria-label="查看'+esc(v.name)+'的探针详情">探针详情<span class="chevron" aria-hidden="true"></span></button>'+
           '<button type="button" class="probe-btn card-btn" aria-label="生成'+esc(v.name)+'的串门名片">🪪 宠物名片</button>'+
+          '<button type="button" class="probe-btn renew-btn" aria-label="生成'+esc(v.name)+'的续命卡">🎴 续命卡</button>'+
         '</div>'+
         '<div class="probe"><div class="probe-inner">'+probeHTML(probeOf(p),isFallback)+'</div></div>';
       petsEl.appendChild(card);
       var pats=0,loveIdx=0,bubble=card.querySelector('.bubble'),patsEl=card.querySelector('.pats');
       card.querySelector('.face').addEventListener('click',function(ev){
-        pats++; bubble.textContent=v.loves[loveIdx%v.loves.length]; loveIdx++;
+        pats++; savePat(v.name); bubble.textContent=v.loves[loveIdx%v.loves.length]; loveIdx++;
         patsEl.textContent='被摸了 '+pats+' 次 ❤';
         var rect=card.getBoundingClientRect();
         for(var h=0;h<5;h++){
@@ -967,6 +1972,12 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
       });
       card.querySelector('.card-btn').addEventListener('click',function(){
         openCardShareModal(p,gardenName);
+      });
+      card.querySelector('.renew-btn').addEventListener('click',function(){
+        var d=(p.days_to_expire!=null)?p.days_to_expire:daysUntil(p.expire_date);
+        openCert('renew',{face:v.face,name:v.name,species:p.species||'神秘小宠',
+          days:p.uptime_seconds?Math.floor(p.uptime_seconds/86400):null,dateText:p.expire_date?fmtDate(p.expire_date):'未登记',
+          garden:gardenName});
       });
     });
     requestAnimationFrame(function(){ setTimeout(function(){
@@ -1004,11 +2015,19 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
         '<p class="epitaph">'+esc(t.epitaph)+'</p>'+
         '<button type="button" class="offer'+(t.egg?' egg':'')+'" aria-label="给'+esc(t.name)+(t.egg?'扔鸡蛋':'献花')+'">'+
         esc(t.btn)+' <span class="n">'+t.count+'</span></button>'+
+        '<button type="button" class="offer cert-open" aria-label="生成'+esc(t.name)+'的死亡证明">📜 死亡证明</button>'+
         '<div class="open-hint">点墓碑看讣告 ›</div>';
       card.tabIndex=0; card.setAttribute('role','button');
       card.setAttribute('aria-label','查看'+t.name+'的讣告');
       tombsEl.appendChild(card);
       card.addEventListener('click',function(){ openObit(t); });
+      card.querySelector('.cert-open').addEventListener('click',function(ev){
+        ev.stopPropagation();
+        var lived=(a.died_at&&a.born_at)?null:null;
+        openCert('death',{face:t.who,name:t.name,species:a.species||'AI 账号',
+          days:null,dateText:t.when,cause:a.cause||'不明',epitaph:a.epitaph||'它曾经很能干',
+          garden:gardenName});
+      });
       card.addEventListener('keydown',function(ev){ if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openObit(t);} });
       var count=t.count,nEl=card.querySelector('.n');
       card.querySelector('.offer').addEventListener('click',function(ev){
@@ -1089,6 +2108,10 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
   document.getElementById('exportCsvBtn').addEventListener('click',function(){
     downloadInventoryCsv(currentData);
   });
+  document.getElementById('familyBtn').addEventListener('click',function(){
+    downloadFamilyPhoto(currentData,currentGarden);
+  });
+  document.getElementById('certMount').innerHTML=certCardHTML();
 
   function syncDemoQueryParam(enable){
     try{
@@ -1114,7 +2137,7 @@ window.YUNSHANG_CONFIG = Object.assign({ demoMode: false }, window.YUNSHANG_CONF
         if(fromToggle){ syncDemoQueryParam(false); showToast('已切换到探针实时数据'); }
       }
     }).catch(function(){
-      render(FALLBACK,true,true);
+      render(FALLBACK,true,true,true);
       if(fromToggle){ syncDemoQueryParam(false); showToast('未检测到探针 data.json，纯静态环境下已保持演示数据展示'); }
     });
   }

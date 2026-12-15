@@ -32,6 +32,110 @@
   （纯本地动画反馈，不回传任何数据），绝不含 IP、域名、配置与商家名。
 - 点宠物冒爱心，墓碑可献花（或扔鸡蛋），顶部有存活数、今日阵亡、
   最长寿等统计。
+- **晨报**：探针每次运行都会在 `history.jsonl` 里留一份 90 天历史快照，页面拿今早和昨夜对比，把变化浓缩成一句话总结，比如「老黄牛多了 3 GB 磁盘，账号甲额度掉了 12 个点」。
+- **性格徽章**：按服务器的长期行为数据自动发章 —— 躺平大师、劳模、大胃王、续命钉子户、新生儿、老寿星，一眼看出谁在干活谁在养老谁明天就到期。
+- **续命卡 / 死亡证明卡**：到期前生成续命卡、到期后自动换成死亡证明卡，纸质证书质感，支持一键复制文本和下载图片；卡面只呈现昵称与字段，不出现 IP、域名、商家名。
+- **全家福**：把院子里所有电子宠物画进同一张 canvas 合影，支持下载保存，当群头像比截图体面。
+
+## 5 分钟跑起来
+
+### 方式 A：还没服务器，先开演示模式看效果
+
+页面内置了一份虚构数据，用 `?demo=1` 直接点亮整站，无需 `config.yaml`、无需 `data.json`、无需 SSH。
+
+```bash
+# 1. 克隆仓库
+git clone https://github.com/laozishinidie/yun-shang-sheng-si-bo.git
+cd yun-shang-sheng-si-bo
+
+# 2. 起任意静态服务器（不需要装依赖）
+python3 -m http.server 8000
+
+# 3. 浏览器打开演示模式
+#    http://localhost:8000/?demo=1
+```
+
+也可以直接访问在线演示站（仓库自带部署时可用）：https://laozishinidie.github.io/yun-shang-sheng-si-bo/?demo=1。
+
+演示模式下的电子宠物、墓地、晨报、证书卡、全家福全部由页面内置的虚构数据驱动，随便点，不会发出任何网络请求。
+
+### 方式 B：有服务器，跑真实数据
+
+最小可用配置只需要 1 台服务器 + 1 个账号。把下面内容存成仓库根目录的 `config.yaml`：
+
+```yaml
+# ---- 院子本身 ----
+garden:
+  nickname: 王家小院          # 页面标题，随便起
+
+# ---- 电子宠物（服务器）----
+servers:
+  - name: 老黄牛              # 展示用名字
+    region: 华东-1            # 归属地标签
+    species: 牛             # 物种，决定长相和性格徽章
+    cpu_cores: 2
+    memory_gb: 4
+    disk_gb: 60
+    expire_date: 2026-03-01   # 到期日，驱动续命卡 / 死亡证明卡
+    auto_renew: true
+    ssh:
+      host: example.invalid   # ← 占位地址，换成你自己的服务器地址或主机名
+      port: 22
+      user: root
+      key_path: ~/.ssh/id_ed25519   # 私钥路径，建议用免密登录的专用密钥
+
+# ---- AI 账号（进墓地的那个）----
+accounts:
+  - name: 账号甲              # 展示用名字
+    status: alive             # alive / dying / coma / dead
+    quota_left: 62.5
+    quota_total: 100
+    expire_date: 2026-01-15
+```
+
+> 示例里的 `host: example.invalid` 是 RFC 2606 保留的占位域名，**换成你自己的主机名即可**；提交到公开仓库前确认配置里没有真实 IP、真实域名和真实账号名。
+
+跑探针，生成 `data.json`：
+
+```bash
+# 默认读 ./config.yaml，写 ./data.json
+python3 probe.py
+
+# 也可以显式指定路径
+python3 probe.py config.yaml data.json
+```
+
+探针会通过 SSH 连到每台服务器，采集 CPU / 内存 / 磁盘 / 到期日等信息，顺带补一条当天快照进 `history.jsonl`。
+
+起静态服务，打开页面：
+
+```bash
+python3 -m http.server 8000
+# http://localhost:8000/          ← 读 data.json
+# http://localhost:8000/?demo=1   ← 切回虚构数据
+```
+
+### 拉不到 data.json 会怎样
+
+`index.html` 读 `data.json` 失败（文件没生成、路径不对、打开的是 `file://`、跨域被拦），页面会自动回落到**内置虚构数据**，并在顶部给出一条引导提示告诉你缺什么——不会白屏、不会报错卡死。
+
+看到这条提示，按顺序排查下一步：
+
+1. 确认 `data.json` 和 `index.html` 在同一级目录，且文件名就是 `data.json`；
+2. 用 `http://` 访问，而不是双击 HTML（`file://` 下 `fetch` 会被浏览器拦掉）；
+3. 还没跑探针 → 回到「方式 B」执行 `python3 probe.py`；
+4. 有 `data.json` 但内容为空 → 检查 `config.yaml` 里 `servers[].ssh` 的 `host/port/user/key_path`，先 `ssh -i ~/.ssh/id_ed25519 root@<你的主机>` 手动连通一次；
+5. `history.jsonl` 为空 → 至少连跑两天探针，晨报才有可比对的基线。
+
+### 别把敏感文件提进仓库
+
+`config.yaml`、`data.json`、`history.jsonl` 都已写进 `.gitignore`，它们包含主机地址、账号状态和逐日快照，**都不进版本库**。新克隆的仓库里只有 `config.example.yaml` 之类的占位模板，自己复制一份改成 `config.yaml` 再填。
+
+```bash
+cp config.example.yaml config.yaml   # 若仓库提供了模板
+# 编辑 config.yaml 后
+git status                           # 确认它没出现在待提交列表里
+```
 
 ## 快速开始（Docker）
 
@@ -81,10 +185,10 @@ notifications:
 ```
 
 - 每次探针定时运行时会自动检查每台服务器和每个未阵亡 AI 账号的 `expire_date`。
-- 剩余 **7 天、3 天、1 天** 时各推送一条 Telegram 消息，内容包含类型、名字、剩余天数与到期日期。
+- 进入剩余 **7 天、3 天、1 天** 档位区间时各推送一条 Telegram 消息（探针某天没跑错过档位，下次运行会补发最紧迫的一档且不重复刷屏），内容包含类型、名字、剩余天数与到期日期。
 - 同一条目同一到期日的同一档位只推送一次，去重状态保存在 `reminder_state.json`（Docker 部署保存在 `./probe-state/reminder_state.json`，均已加入 `.gitignore`）。
 - 未配置 `notifications`、`enabled: false`、或仍保留示例占位符时自动跳过，不报错。
-- 可先运行 `python3 probe.py --dry-run` 在本地终端查看触发日志，确认无误后再正式启用。
+- 可先运行 `python3 probe.py --dry-run` 在本地终端查看触发日志；没配置 Telegram 时 dry-run 也会打印提醒预览，确认无误后再正式启用。
 
 ### 2. 导出机器清单（CSV）
 

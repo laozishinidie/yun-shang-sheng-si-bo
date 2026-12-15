@@ -375,78 +375,325 @@ def format_expiry_message(target):
 
 
 def check_expiry_reminders(cfg, state_path=None, dry_run=False, today=None, notifiers=None):
-    """检查 7/3/1 天到期项并推送提醒，同一档位只推一次。"""
-    today = today or date.today()
-    notifiers = notifiers if notifiers is not None else build_notifiers(cfg)
-    active = []
+    """检查到期目标并发送提醒，返回 summary 结构"""
+    # ---------- 日期归一化 ----------
+    if isinstance(today, date):
+        today_date = today
+    else:
+        today_date = _history_date(today) or date.today()
+
+    # ---------- 状态文件路径 ----------
+    if state_path is None and isinstance(cfg, dict):
+        state_path = cfg.get("reminder_state_path") or cfg.get("state_path")
+    if not state_path:
+        state_path = "expiry_reminder_state.json"
+
     summary = {
-        "date": today.isoformat(),
-        "dry_run": dry_run,
+        "date": today_date.isoformat(),
+        "dry_run": bool(dry_run),
         "notifiers_skipped": False,
         "triggered": [],
         "skipped_dedup": [],
         "failed": [],
     }
 
-    for notifier in notifiers:
-        if notifier.is_configured():
-            active.append(notifier)
-        elif isinstance(notifier, EmailNotifier) and notifier.enabled:
-            print("[提醒] 邮件提醒接口已预留、暂未实现，已跳过")
-        elif isinstance(notifier, TelegramNotifier):
-            print(f"[提醒] {notifier.status_reason()}，跳过到期提醒")
+    # ---------- 通知渠道准备 ----------
+    if notifiers is None:
+        try:
+            all_notifiers = list(build_notifiers(cfg) or [])
+        except Exception as exc:
+            print("[提醒] 通知渠道初始化失败: %s" % (exc,))
+            all_notifiers = []
+    else:
+        all_notifiers = list(notifiers or [])
 
-    if not active:
-        summary["notifiers_skipped"] = True
-        return summary
-
-    state = _load_reminder_state(state_path)
-    sent_map = state["sent"]
-    state_dirty = False
-
-    for target in collect_expiry_targets(cfg, today=today):
-        days = target["days"]
-        if days not in REMINDER_THRESHOLDS:
-            continue
-        dedup_key = f"{target['kind']}:{target['name']}:{target['expire_date']}:{days}"
-        if dedup_key in sent_map:
-            print(f"[提醒] 已推送过，跳过：{target['name']}（剩余 {days} 天，到期日 {target['expire_date']}）")
-            summary["skipped_dedup"].append(dedup_key)
-            continue
-
-        title, body = format_expiry_message(target)
-        if dry_run:
-            notifier_names = ",".join(n.name for n in active)
-            print(f"[提醒][DRY-RUN] 命中 {days} 天档位（渠道：{notifier_names}，键：{dedup_key}）\n{title}\n{body}\n---")
-            summary["triggered"].append({"key": dedup_key, "target": target, "dry_run": True})
-            continue
-
-        all_ok = True
-        for notifier in active:
-            try:
-                ok = notifier.send(title, body)
-            except NotImplementedError as e:
-                print(f"[提醒] {notifier.name} 跳过：{e}")
-                continue
-            except Exception as e:
-                print(f"[提醒] {notifier.name} 发送失败：{e.__class__.__name__}", file=sys.stderr)
-                ok = False
-            if not ok:
-                all_ok = False
-
-        if all_ok:
-            sent_map[dedup_key] = today.isoformat()
-            state_dirty = True
-            print(f"[提醒] 已推送：{target['name']}（剩余 {days} 天，到期日 {target['expire_date']}）")
-            summary["triggered"].append({"key": dedup_key, "target": target, "dry_run": False})
+    usable = []
+    for n in all_notifiers:
+        try:
+            configured = bool(n.is_configured())
+        except Exception:
+            configured = False
+        if configured:
+            usable.append(n)
         else:
-            print(f"[提醒] 推送失败（下次检查将重试）：{target['name']}（剩余 {days} 天）", file=sys.stderr)
-            summary["failed"].append(dedup_key)
+            summary["notifiers_skipped"] = True
+            reason = ""
+            try:
+                reason = n.status_reason()
+            except Exception:
+                reason = ""
+            print("[提醒] 渠道跳过 %s: %s" % (getattr(n, "__class__").__name__, reason))
 
-    if state_dirty and not dry_run:
-        _save_reminder_state(state_path, state)
+    if not usable:
+        # 无可用渠道至少记一次跳过
+        summary["notifiers_skipped"] = True
+        if not dry_run:
+            print("[提醒] 无可用通知渠道，跳过本次提醒")
+            return summary
+        print("[提醒] 无可用通知渠道，DRY-RUN 预览模式继续")
+
+    # ---------- 目标收集 ----------
+    try:
+        targets = collect_expiry_targets(cfg, today_date) or []
+    except Exception as exc:
+        print("[提醒] 到期目标收集失败: %s" % (exc,))
+        targets = []
+
+    # ---------- 读取去重状态 ----------
+    try:
+        state = _load_reminder_state(state_path)
+    except Exception:
+        state = {"sent": {}}
+    if not isinstance(state, dict):
+        state = {"sent": {}}
+    sent = state.get("sent")
+    if not isinstance(sent, dict):
+        sent = {}
+        state["sent"] = sent
+
+    thresholds = sorted(REMINDER_THRESHOLDS)
+
+    # ---------- 逐条处理 ----------
+    for target in targets:
+        if not isinstance(target, dict):
+            continue
+
+        days = target.get("days")
+        if days is None:
+            continue
+        try:
+            days = int(days)
+        except (TypeError, ValueError):
+            continue
+
+        # 已过期不提醒
+        if days < 0:
+            continue
+
+        # 已进入区间的档位：days <= 档位（例如 days=2 时进入 7/3 两个档位）
+        reached = [t for t in thresholds if days <= t]
+        if not reached:
+            continue
+
+        base_key = "%s:%s:%s" % (
+            target.get("kind"),
+            target.get("name"),
+            target.get("expire_date"),
+        )
+
+        # 还没提醒过的档位
+        pending = [t for t in reached if ("%s:%s" % (base_key, t)) not in sent]
+        if not pending:
+            summary["skipped_dedup"].append(base_key)
+            continue
+
+        # 取最紧迫（最小）的一个档位作为本次发送档位
+        level = min(pending)
+
+        try:
+            title, body = format_expiry_message(target)
+        except Exception:
+            title, body = "到期提醒: %s" % (target.get("name"),), ""
+
+        # ---------- dry-run：只打印预览，不真发、不写状态 ----------
+        if dry_run:
+            tag = "DRY-RUN 预览" if usable else "DRY-RUN 预览/未配置渠道"
+            print("[提醒] %s 档位=%d天 标题=%s" % (tag, level, title))
+            body_lines = str(body).splitlines() or [""]
+            for line in body_lines:
+                print("[提醒]   %s" % (line,))
+            summary["triggered"].append({"key": "%s:%s" % (base_key, level), "target": target, "dry_run": True})
+            continue
+
+        # ---------- 真实发送 ----------
+        sent_ok = False
+        for n in usable:
+            ch_name = getattr(n, "__class__").__name__
+            try:
+                ret = n.send(title, body)
+            except Exception as exc:
+                print("[提醒] 发送失败 %s: %s" % (ch_name, exc))
+                continue
+            if ret is False:
+                reason = ""
+                try:
+                    reason = n.status_reason()
+                except Exception:
+                    reason = ""
+                print("[提醒] 发送失败 %s: %s" % (ch_name, reason))
+                continue
+            sent_ok = True
+
+        if sent_ok:
+            summary["triggered"].append({"key": "%s:%s" % (base_key, level), "target": target, "dry_run": False})
+            # 发送成功后，把已进入区间的所有档位一并记入 sent，避免补发刷屏
+            now_ts = int(time.time())
+            for t in reached:
+                sent["%s:%s" % (base_key, t)] = today_date.isoformat()
+            print("[提醒] 已发送 档位=%d天 标题=%s 去重档位=%s" % (level, title, reached))
+        else:
+            # 发送失败不记 sent，下次重试
+            summary["failed"].append("%s:%s" % (base_key, level))
+            print("[提醒] 发送失败 档位=%d天 标题=%s 下次重试" % (level, title))
+
+    # ---------- 状态落盘（dry-run 不写） ----------
+    if not dry_run:
+        try:
+            _save_reminder_state(state_path, state)
+        except Exception as exc:
+            print("[提醒] 状态保存失败: %s" % (exc,))
 
     return summary
+
+
+# ===== 历史快照：晨报数据源（白名单字段，保留 90 天） =====
+HISTORY_KEEP_DAYS = 90
+
+# 历史快照字段白名单：只取这些字段，ssh/host/密钥等敏感字段永不落盘
+_PET_HISTORY_FIELDS = (
+    "name",
+    "online",
+    "load1",
+    "memory_used_pct",
+    "disk_used_pct",
+    "vitality",
+    "days_to_expire",
+)
+_ACCOUNT_HISTORY_FIELDS = ("name", "status", "quota_left")
+
+
+def _history_date(value):
+    """把 'YYYY-MM-DD' / date 归一化为 date，失败返回 None"""
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value.strip()[:10])
+    except (ValueError, TypeError):
+        return None
+
+
+def _history_sort_key(row):
+    """快照排序键：先按日期，再按 ts"""
+    d = _history_date(row.get("date"))
+    try:
+        ts = float(row.get("ts") or 0)
+    except (TypeError, ValueError):
+        ts = 0.0
+    return (d or date.min, ts)
+
+
+def _pick_history_fields(item, fields):
+    """按白名单提取字段，缺失/非标量统一填 None"""
+    src = item if isinstance(item, dict) else {}
+    out = {}
+    for f in fields:
+        v = src.get(f)
+        if isinstance(v, bool):
+            out[f] = v
+        elif isinstance(v, (int, float, str)):
+            out[f] = v
+        else:
+            out[f] = None
+    return out
+
+
+def _build_history_snapshot(base_date, pets, accounts):
+    """构造当天快照对象（只含白名单字段）"""
+    return {
+        "date": base_date.isoformat(),
+        "ts": int(time.time()),
+        "pets": [_pick_history_fields(p, _PET_HISTORY_FIELDS) for p in (pets or [])],
+        "accounts": [_pick_history_fields(a, _ACCOUNT_HISTORY_FIELDS) for a in (accounts or [])],
+    }
+
+
+def _read_history_rows(history_path):
+    """逐行读取 JSONL，损坏行/空行直接跳过，文件不存在返回空列表"""
+    rows = []
+    try:
+        with open(history_path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except (ValueError, TypeError):
+                    continue
+                if isinstance(obj, dict) and _history_date(obj.get("date")) is not None:
+                    rows.append(obj)
+    except (OSError, IOError):
+        return []
+    except Exception:
+        return []
+    return rows
+
+
+def append_history(history_path, pets, accounts, today=None):
+    """把当天快照追加进 history_path，同一天只保留最后一次，清理超期行，返回保留列表（日期升序）"""
+    # 日期归一化
+    if isinstance(today, date):
+        base_date = today
+    else:
+        base_date = _history_date(today) or date.today()
+
+    try:
+        rows = _read_history_rows(history_path)
+    except Exception:
+        rows = []
+
+    today_iso = base_date.isoformat()
+
+    # 同一天多次运行只保留最后一次：先剔除当天旧行
+    rows = [r for r in rows if str(r.get("date"))[:10] != today_iso]
+
+    try:
+        snapshot = _build_history_snapshot(base_date, pets, accounts)
+    except Exception:
+        snapshot = {"date": today_iso, "ts": int(time.time()), "pets": [], "accounts": []}
+    rows.append(snapshot)
+
+    # 清理超过保留天数的行
+    cutoff_ord = base_date.toordinal() - HISTORY_KEEP_DAYS
+    kept = []
+    for r in rows:
+        d = _history_date(r.get("date"))
+        if d is None:
+            continue
+        if d.toordinal() < cutoff_ord:
+            continue
+        kept.append(r)
+    kept.sort(key=_history_sort_key)
+
+    # 重写文件：先写临时文件再原子替换，任何异常都不抛出
+    tmp_path = None
+    try:
+        tmp_path = "%s.tmp.%d" % (history_path, os.getpid())
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            for r in kept:
+                fh.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")))
+                fh.write("\n")
+        os.replace(tmp_path, history_path)
+    except Exception:
+        try:
+            if tmp_path and os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+
+    return kept
+
+
+def load_history(history_path):
+    """读取全部快照列表（日期升序），损坏行跳过，不抛异常"""
+    try:
+        rows = _read_history_rows(history_path)
+        rows.sort(key=_history_sort_key)
+    except Exception:
+        return []
+    return rows
 
 
 def main(argv=None):
@@ -454,6 +701,7 @@ def main(argv=None):
     parser.add_argument("config", nargs="?", default="config.yaml", help="配置文件路径（默认 config.yaml）")
     parser.add_argument("output", nargs="?", default="data.json", help="输出数据路径（默认 data.json）")
     parser.add_argument("--state-file", default=None, help="提醒去重状态文件路径（默认与输出文件同目录 reminder_state.json）")
+    parser.add_argument("--history-file", default=None, help="历史快照文件路径（默认与输出文件同目录 history.jsonl，保留 90 天）")
     parser.add_argument("--dry-run", action="store_true", help="仅打印提醒触发日志，不发送外部请求、不写状态文件")
     parser.add_argument("--reminders-only", action="store_true", help="仅执行到期提醒检查，不进行 SSH 探测")
     args = parser.parse_args(argv)
@@ -494,12 +742,21 @@ def main(argv=None):
             item["days_to_expire"] = days_until(item.get("expire_date"))
         accounts.append(item)
 
+    # 历史快照：追加当天（同日只留最后一次），近 14 天随 data.json 给页面做晨报
+    history_path = (
+        args.history_file
+        or os.environ.get("HISTORY_FILE")
+        or os.path.join(os.path.dirname(os.path.abspath(args.output)), "history.jsonl")
+    )
+    history = append_history(history_path, pets, accounts)
+
     # 只写出展示所需数据，绝不透传 notifications / ssh 等敏感配置
     data = {
         "generated_at": int(time.time()),
         "garden": cfg.get("garden", {}),
         "pets": pets,
         "accounts": accounts,
+        "history": history[-14:],
     }
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)

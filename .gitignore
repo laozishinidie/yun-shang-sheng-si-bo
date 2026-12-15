@@ -2,6 +2,7 @@
 config.yaml
 data.json
 reminder_state.json
+history.jsonl
 probe-state/
 
 # 二期 MC 大世界本地配置、访客与同步状态，绝不进仓库
@@ -27,4 +28,5 @@ __pycache__/
 
 # 本地验证截图
 verification/
+verification-local/
 
