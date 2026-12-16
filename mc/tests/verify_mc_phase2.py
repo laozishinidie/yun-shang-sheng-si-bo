@@ -371,6 +371,13 @@ def test_3_graveyard_and_tombstones(tmp: Path) -> None:
     assert "minecraft:crimson_sign[rotation=8]{is_waxed:1b}" in all_cmds
     assert "minecraft:birch_sign[rotation=8]{is_waxed:1b}" in all_cmds
     assert "[存活AI名录]" in all_cmds
+    # 园区景观升级：窝棚/池塘/拱门/长明灯/连接道路齐全且命令量克制
+    for marker in ("minecraft:spruce_stairs", "minecraft:water", "minecraft:lily_pad",
+                   "minecraft:cauldron", "minecraft:iron_bars", "minecraft:candle[lit=true",
+                   "minecraft:cobblestone", "minecraft:oak_fence_gate[facing=north,open=true]"):
+        assert marker in all_cmds, f"景观升级缺 {marker}"
+    decor_cmds = [c for c in plan["commands"] if c.startswith(("fill ", "setblock "))]
+    assert len(decor_cmds) < 900, f"decor 命令量失控：{len(decor_cmds)}"
     for cmd in plan["commands"]:
         for snbt in _extract_brace_snbt(cmd):
             ok, msg = validate_snbt(snbt)

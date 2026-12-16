@@ -14,6 +14,7 @@ from .commands import (
     build_forceload_commands,
     build_garden_decor_commands,
     build_graveyard_decor_commands,
+    build_link_road_commands,
     build_pet_commands,
     build_sync_bindings_function,
     build_tombstone_commands,
@@ -149,6 +150,7 @@ def build_sync_plan(
         commands.extend(build_garden_decor_commands(mc_cfg, len(pets)))
         commands.extend(build_graveyard_decor_commands(mc_cfg, len(tombs)))
         commands.extend(build_visitor_decor_commands(mc_cfg, len(visitors)))
+        commands.extend(build_link_road_commands(mc_cfg, len(pets), len(tombs)))
     for pet in pets:
         commands.extend(build_pet_commands(pet, mc_cfg))
     for tomb in tombs:

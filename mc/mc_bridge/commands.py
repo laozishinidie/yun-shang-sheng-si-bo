@@ -123,85 +123,435 @@ def build_forceload_commands(mc_cfg: Dict[str, Any]) -> List[str]:
     return cmds
 
 
-def build_garden_decor_commands(mc_cfg: Dict[str, Any], pet_count: int) -> List[str]:
-    """铺设宠物园草地与温馨小径（仅在 build_decor=true 时生成）。"""
-    gz = mc_cfg.get("garden_zone", {})
-    if not gz.get("build_decor", True) or pet_count <= 0:
-        return []
-    ox, oy, oz = int(gz["origin"]["x"]), int(gz["origin"]["y"]), int(gz["origin"]["z"])
-    spacing = max(3, int(gz.get("spacing", 5)))
-    cols = max(1, int(gz.get("columns", 4)))
-    rows = (pet_count + cols - 1) // cols
-    x2 = ox + (min(pet_count, cols) - 1) * spacing + 2
-    z2 = oz + (rows - 1) * spacing + 2
+# ---- 园区景观（玻尔 dsflash-high 设计、人工适配现有坐标系）----
+# 约定：oy 为实体站立层，地板 oy-1；槽位 (sx,sz)/(sx,sz+1) 装饰避让；
+# 全部 fill/setblock 固定坐标，重复同步幂等不叠加；确定性坐标哈希散布，不用 random。
 
-    cmds = [
-        f"fill {ox - 2} {oy} {oz - 2} {x2} {oy + 4} {z2} minecraft:air",
-        f"fill {ox - 2} {oy - 1} {oz - 2} {x2} {oy - 1} {z2} minecraft:grass_block",
-        f"fill {ox - 2} {oy} {oz - 2} {x2} {oy} {oz - 2} minecraft:oak_fence",
-        f"fill {ox - 2} {oy} {z2} {x2} {oy} {z2} minecraft:oak_fence",
-        f"fill {ox - 2} {oy} {oz - 2} {ox - 2} {oy} {z2} minecraft:oak_fence",
-        f"fill {x2} {oy} {oz - 2} {x2} {oy} {z2} minecraft:oak_fence",
-        f"setblock {ox - 2} {oy + 1} {oz - 2} minecraft:lantern",
-        f"setblock {x2} {oy + 1} {oz - 2} minecraft:lantern",
-        f"setblock {ox - 2} {oy + 1} {z2} minecraft:lantern",
-        f"setblock {x2} {oy + 1} {z2} minecraft:lantern",
-        f"setblock {(ox + x2) // 2} {oy} {oz - 2} minecraft:oak_fence_gate[facing=north,open=true]",
-    ]
+_FLOWERS = ("minecraft:poppy", "minecraft:dandelion", "minecraft:cornflower",
+            "minecraft:allium", "minecraft:short_grass", "minecraft:fern")
+_CARPETS = ("minecraft:white_carpet", "minecraft:orange_carpet", "minecraft:red_carpet",
+            "minecraft:lime_carpet", "minecraft:light_blue_carpet", "minecraft:pink_carpet")
+_POTTED = ("minecraft:potted_poppy", "minecraft:potted_dandelion",
+           "minecraft:potted_cornflower", "minecraft:potted_allium")
+
+
+def _hash2(x: int, z: int, salt: int = 0) -> int:
+    n = (int(x) * 73856093) ^ (int(z) * 19349663) ^ (int(salt) * 83492791)
+    n &= 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return (n ^ (n >> 16)) & 0x7FFFFFFF
+
+
+def _pick(seq, x: int, z: int, salt: int = 0):
+    return seq[_hash2(x, z, salt) % len(seq)]
+
+
+def _fill(x1, y1, z1, x2, y2, z2, blk: str) -> List[str]:
+    """fill 并按 32000 体积沿 X 切片，永不触发服务端 32768 上限。"""
+    xs1, xs2 = sorted((int(x1), int(x2)))
+    ys1, ys2 = sorted((int(y1), int(y2)))
+    zs1, zs2 = sorted((int(z1), int(z2)))
+    plane = (ys2 - ys1 + 1) * (zs2 - zs1 + 1)
+    step = max(1, 32000 // max(1, plane))
+    out, x = [], xs1
+    while x <= xs2:
+        xe = min(x + step - 1, xs2)
+        out.append(f"fill {x} {ys1} {zs1} {xe} {ys2} {zs2} {blk}")
+        x = xe + 1
+    return out
+
+
+def _set(x, y, z, blk: str) -> List[str]:
+    return [f"setblock {int(x)} {int(y)} {int(z)} {blk}"]
+
+
+def _zone(mc_cfg: Dict[str, Any], key: str):
+    cfg = (mc_cfg or {}).get(key)
+    if not isinstance(cfg, dict) or not cfg.get("build_decor", True):
+        return None
+    og = cfg.get("origin") or {}
+    try:
+        ox, oy, oz = int(og["x"]), int(og["y"]), int(og["z"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    spacing = max(3, int(cfg.get("spacing", 5)))
+    cols = max(1, int(cfg.get("columns", 4)))
+    return ox, oy, oz, spacing, cols
+
+
+def _bounds(ox, oz, spacing, cols, count, z_extra=0):
+    """园区边界：槽位四周留 3~4 格景观带（窝棚/拱门/池塘/树的位置）。"""
+    rows = (count + cols - 1) // cols
+    used = min(count, cols)
+    return (ox - 3, oz - 4,
+            ox + (used - 1) * spacing + 3,
+            oz + (rows - 1) * spacing + 3 + z_extra, rows, used)
+
+
+def _slots(ox, oy, oz, spacing, cols, count):
+    for i in range(count):
+        yield ox + (i % cols) * spacing, oy, oz + (i // cols) * spacing
+
+
+def _slot_cells(slots) -> set:
+    cells = set()
+    for sx, _sy, sz in slots:
+        cells.add((sx, sz))
+        cells.add((sx, sz + 1))
+    return cells
+
+
+def _lamp(x, y, z, soul: bool = False) -> List[str]:
+    blk = "minecraft:soul_lantern" if soul else "minecraft:lantern"
+    post = "minecraft:polished_blackstone_wall" if soul else "minecraft:oak_fence"
+    return _fill(x, y, z, x, y + 1, z, post) + _set(x, y + 2, z, blk)
+
+
+def _tree(x, y, z, height: int = 4, dark: bool = False) -> List[str]:
+    log = "minecraft:dark_oak_log" if dark else "minecraft:oak_log"
+    leaf = ("minecraft:dark_oak_leaves[persistent=true]" if dark
+            else "minecraft:oak_leaves[persistent=true]")
+    top = y + height
+    out = _fill(x, y, z, x, top - 1, z, log)
+    out += _fill(x - 1, top - 1, z - 1, x + 1, top - 1, z + 1, leaf)
+    out += _fill(x - 1, top, z - 1, x + 1, top, z + 1, leaf)
+    out += _set(x, top + 1, z, leaf)
+    return out
+
+
+def _scatter_flowers(x1, z1, x2, z2, oy, occ, cap, salt) -> List[str]:
+    out, placed = [], 0
+    for px in range(x1, x2 + 1):
+        for pz in range(z1, z2 + 1):
+            if placed >= cap:
+                return out
+            if (px, pz) in occ or _hash2(px, pz, salt) % 7:
+                continue
+            out += _set(px, oy, pz, _pick(_FLOWERS, px, pz, salt + 1))
+            occ.add((px, pz))
+            placed += 1
+    return out
+
+
+def build_garden_decor_commands(mc_cfg: Dict[str, Any], pet_count: int) -> List[str]:
+    """宠物园景观：窝棚/食盆/池塘/树/花丛/石板小径/路灯（build_decor 时生成，幂等）。"""
+    zc = _zone(mc_cfg, "garden_zone")
+    if zc is None or pet_count <= 0:
+        return []
+    ox, oy, oz, sp, cols = zc
+    x1, z1, x2, z2, rows, used = _bounds(ox, oz, sp, cols, pet_count)
+    slots = list(_slots(ox, oy, oz, sp, cols, pet_count))
+    occ = _slot_cells(slots)
+    mx = ox + ((used - 1) * sp) // 2
+    cmds: List[str] = []
+
+    # 清场盖过树顶/屋脊 + 草地地板
+    cmds += _fill(x1, oy, z1, x2, oy + 8, z2, "minecraft:air")
+    cmds += _fill(x1, oy - 1, z1, x2, oy - 1, z2, "minecraft:grass_block")
+
+    # 单层栅栏 + 间隔原木柱灯
+    for bx1, bz1, bx2, bz2 in ((x1, z1, x2, z1), (x1, z2, x2, z2),
+                               (x1, z1, x1, z2), (x2, z1, x2, z2)):
+        cmds += _fill(bx1, oy, bz1, bx2, oy, bz2, "minecraft:oak_fence")
+    posts = {(x1, z1), (x1, z2), (x2, z1), (x2, z2)}
+    for px in range(x1 + 4, x2 - 1, 6):
+        posts.add((px, z1)); posts.add((px, z2))
+    for pz in range(z1 + 4, z2 - 1, 6):
+        posts.add((x1, pz)); posts.add((x2, pz))
+    for px, pz in sorted(posts):
+        cmds += _fill(px, oy, pz, px, oy + 1, pz, "minecraft:oak_log")
+        cmds += _set(px, oy + 2, pz, "minecraft:lantern")
+
+    # 北门（开着）+ 门柱
+    cmds += _set(mx, oy, z1, "minecraft:oak_fence_gate[facing=north,open=true]")
+    for px in (mx - 1, mx + 1):
+        cmds += _fill(px, oy, z1, px, oy + 1, z1, "minecraft:oak_log")
+        cmds += _set(px, oy + 2, z1, "minecraft:lantern")
+
+    # 主路 dirt_path（北门纵贯）+ 每排横路 stone_bricks
+    for pz in range(z1 + 1, z2):
+        if (mx, pz) not in occ:
+            cmds += _set(mx, oy - 1, pz, "minecraft:dirt_path")
+            occ.add((mx, pz))
+    for r in range(rows):
+        pz = oz + r * sp + 2
+        if pz < z2:
+            for px in range(x1 + 1, x2):
+                if (px, pz) not in occ:
+                    cmds += _set(px, oy - 1, pz, "minecraft:stone_bricks")
+                    occ.add((px, pz))
+
+    # 每宠半开放窝棚：北侧矮墙 + 四柱 + 双排拼色楼梯顶 + 屋脊，槽位正上方不封死
+    for idx, (sx, sy, sz) in enumerate(slots):
+        hw = min(3, max(1, sp - 1))
+        hx0 = sx - (hw - 1) // 2
+        hx1 = hx0 + hw - 1
+        if hw == 3 and sz - 2 > z1 and hx0 > x1 and hx1 < x2:
+            cmds += _fill(hx0, sy, sz - 2, hx1, sy + 1, sz - 2, "minecraft:oak_planks")
+            for px in (hx0, hx1):
+                for pz in (sz - 2, sz + 1):
+                    if (px, pz) not in occ:
+                        post = "minecraft:oak_log" if pz == sz - 2 else "minecraft:oak_fence"
+                        cmds += _fill(px, sy, pz, px, sy + 2, pz, post)
+                        occ.add((px, pz))
+            for px in range(hx0, hx1 + 1):
+                cmds += _set(px, sy + 3, sz - 2, "minecraft:spruce_stairs[facing=south,half=bottom]")
+                cmds += _set(px, sy + 3, sz - 1, "minecraft:oak_stairs[facing=north,half=bottom]")
+            cmds += _fill(hx0, sy + 4, sz - 2, hx1, sy + 4, sz - 2, "minecraft:spruce_slab[type=bottom]")
+            cmds += _fill(hx0, sy, sz - 1, hx1, sy, sz - 1, _CARPETS[idx % len(_CARPETS)])
+            for px in range(hx0, hx1 + 1):
+                occ.add((px, sz - 1)); occ.add((px, sz - 2))
+        # 食盆 + 干草捆/南瓜
+        bx = sx + 2 if sx + 2 < x2 else sx - 2
+        if (bx, sz + 1) not in occ:
+            cmds += _set(bx, sy, sz + 1, _pick(("minecraft:cauldron", "minecraft:composter"), sx, sz, 7))
+            occ.add((bx, sz + 1))
+        for dx, dz, blk in ((sx - 2, sz + 1, "minecraft:hay_block"),
+                            (sx + 2, sz - 1, "minecraft:pumpkin")):
+            if x1 < dx < x2 and z1 < dz < z2 and (dx, dz) not in occ:
+                cmds += _set(dx, sy, dz, blk)
+                occ.add((dx, dz))
+
+    # 角落池塘：候选四角，选第一个不撞槽位/窝棚的
+    for cx, cz in ((x2 - 3, z2 - 3), (x1 + 3, z2 - 3), (x2 - 3, z1 + 3), (x1 + 3, z1 + 3)):
+        ring = [(x, z) for x in range(cx - 2, cx + 3) for z in range(cz - 2, cz + 3)]
+        # 池塘只避槽位与窝棚（小径是地板层，可被沙岸覆盖）
+        hard = _slot_cells(slots)
+        for sx, _sy, sz in slots:
+            for px in range(sx - 1, sx + 2):
+                hard.add((px, sz - 1)); hard.add((px, sz - 2))
+        if not all(x1 < x < x2 and z1 < z < z2 and (x, z) not in hard for x, z in ring):
+            continue
+        cmds += _fill(cx - 2, oy - 1, cz - 2, cx + 2, oy - 1, cz + 2, "minecraft:sandstone")
+        cmds += _fill(cx - 1, oy - 1, cz - 1, cx + 1, oy - 1, cz + 1, "minecraft:water")
+        for dx, dz in ((0, 0), (-1, 0), (1, 0)):
+            cmds += _set(cx + dx, oy, cz + dz, "minecraft:lily_pad")
+        occ.update(ring)
+        break
+
+    # 树（角落内侧，不同高度）+ 长椅 + 主路灯
+    trees = 0
+    for tx, tz, th in ((x1 + 1, z1 + 1, 4), (x2 - 1, z1 + 1, 5), (x1 + 1, z2 - 1, 5)):
+        if trees >= 3 or (tx, tz) in occ:
+            continue
+        cmds += _tree(tx, oy, tz, th)
+        occ.add((tx, tz))
+        trees += 1
+    for px in range(x1 + 1, x2 - 1):
+        if (px, z2 - 1) not in occ and (px + 1, z2 - 1) not in occ:
+            for ex in (px, px + 1):
+                cmds += _set(ex, oy, z2 - 1, "minecraft:oak_stairs[facing=north,half=bottom]")
+                occ.add((ex, z2 - 1))
+            break
+    k = 0
+    for pz in range(z1 + 3, z2 - 1, 6):
+        lx = mx - 2 if k % 2 == 0 else mx + 2
+        if x1 < lx < x2 and (lx, pz) not in occ:
+            cmds += _lamp(lx, oy, pz)
+            occ.add((lx, pz))
+        k += 1
+
+    cmds += _scatter_flowers(x1 + 1, z1 + 1, x2 - 1, z2 - 1, oy, occ, 16, 11)
     return cmds
 
 
 def build_graveyard_decor_commands(mc_cfg: Dict[str, Any], tomb_count: int) -> List[str]:
-    """铺设肃穆云上墓园：灰化土 + 苔石砖边界 + 石砖小径 + 灵魂灯笼。"""
-    gy = mc_cfg.get("graveyard_zone", {})
-    if not gy.get("build_decor", True) or tomb_count <= 0:
+    """墓园景观：入口拱门/长明灯/祭坛/枯树/混铺地面/苔石墙（幂等）。"""
+    zc = _zone(mc_cfg, "graveyard_zone")
+    if zc is None or tomb_count <= 0:
         return []
-    ox, oy, oz = int(gy["origin"]["x"]), int(gy["origin"]["y"]), int(gy["origin"]["z"])
-    spacing = max(3, int(gy.get("spacing", 4)))
-    cols = max(1, int(gy.get("columns", 4)))
-    rows = (tomb_count + cols - 1) // cols
-    x2 = ox + (min(tomb_count, cols) - 1) * spacing + 2
-    z2 = oz + (rows - 1) * spacing + 3
+    ox, oy, oz, sp, cols = zc
+    x1, z1, x2, z2, rows, used = _bounds(ox, oz, sp, cols, tomb_count, z_extra=1)
+    slots = list(_slots(ox, oy, oz, sp, cols, tomb_count))
+    occ = _slot_cells(slots)
+    occ.add((ox - 1, oz - 1))  # alive board 告示牌保留位，装饰不占
+    mx = ox + ((used - 1) * sp) // 2
+    cmds: List[str] = []
 
-    cmds = [
-        f"fill {ox - 2} {oy} {oz - 2} {x2} {oy + 4} {z2} minecraft:air",
-        f"fill {ox - 2} {oy - 1} {oz - 2} {x2} {oy - 1} {z2} minecraft:podzol",
-        f"fill {ox - 2} {oy} {oz - 2} {x2} {oy} {oz - 2} minecraft:mossy_stone_brick_wall",
-        f"fill {ox - 2} {oy} {z2} {x2} {oy} {z2} minecraft:mossy_stone_brick_wall",
-        f"fill {ox - 2} {oy} {oz - 2} {ox - 2} {oy} {z2} minecraft:mossy_stone_brick_wall",
-        f"fill {x2} {oy} {oz - 2} {x2} {oy} {z2} minecraft:mossy_stone_brick_wall",
-        f"setblock {ox - 2} {oy + 1} {oz - 2} minecraft:polished_blackstone_wall",
-        f"setblock {ox - 2} {oy + 2} {oz - 2} minecraft:soul_lantern",
-        f"setblock {x2} {oy + 1} {oz - 2} minecraft:polished_blackstone_wall",
-        f"setblock {x2} {oy + 2} {oz - 2} minecraft:soul_lantern",
-        f"setblock {ox - 2} {oy + 1} {z2} minecraft:polished_blackstone_wall",
-        f"setblock {ox - 2} {oy + 2} {z2} minecraft:soul_lantern",
-        f"setblock {x2} {oy + 1} {z2} minecraft:polished_blackstone_wall",
-        f"setblock {x2} {oy + 2} {z2} minecraft:soul_lantern",
-        f"setblock {(ox + x2) // 2} {oy} {oz - 2} minecraft:air",
-        f"setblock {(ox + x2) // 2} {oy} {z2} minecraft:air",
-    ]
+    cmds += _fill(x1, oy, z1, x2, oy + 8, z2, "minecraft:air")
+    cmds += _fill(x1, oy - 1, z1, x2, oy - 1, z2, "minecraft:podzol")
+    # 地面确定性混铺（只动地板层，不碰槽位地板由墓碑命令后写覆盖）
+    for px in range(x1 + 1, x2):
+        for pz in range(z1 + 1, z2):
+            h = _hash2(px, pz, 21) % 100
+            if h < 12:
+                cmds += _set(px, oy - 1, pz, "minecraft:coarse_dirt")
+            elif h < 20:
+                cmds += _set(px, oy - 1, pz, "minecraft:cobblestone")
+
+    # 苔石墙边界 + 柱顶灵魂灯笼
+    for bx1, bz1, bx2, bz2 in ((x1, z1, x2, z1), (x1, z2, x2, z2),
+                               (x1, z1, x1, z2), (x2, z1, x2, z2)):
+        cmds += _fill(bx1, oy, bz1, bx2, oy, bz2, "minecraft:mossy_stone_brick_wall")
+    posts = {(x1, z1), (x1, z2), (x2, z1), (x2, z2)}
+    for px in range(x1 + 4, x2 - 1, 6):
+        posts.add((px, z1)); posts.add((px, z2))
+    for pz in range(z1 + 4, z2 - 1, 6):
+        posts.add((x1, pz)); posts.add((x2, pz))
+    for px, pz in sorted(posts):
+        cmds += _fill(px, oy, pz, px, oy + 1, pz, "minecraft:mossy_stone_brick_wall")
+        cmds += _set(px, oy + 2, pz, "minecraft:soul_lantern")
+
+    # 北侧入口拱门：柱高4 + 横梁 + 楼梯檐口 + 悬挂灵魂灯 + 铁栏杆装饰
+    cmds += _fill(mx - 1, oy, z1, mx + 1, oy + 3, z1, "minecraft:air")
+    for px in (mx - 2, mx + 2):
+        cmds += _fill(px, oy, z1, px, oy + 3, z1, "minecraft:stone_bricks")
+    cmds += _fill(mx - 2, oy + 4, z1, mx + 2, oy + 4, z1, "minecraft:stone_bricks")
+    cmds += _set(mx - 2, oy + 4, z1, "minecraft:stone_brick_stairs[facing=east,half=bottom]")
+    cmds += _set(mx + 2, oy + 4, z1, "minecraft:stone_brick_stairs[facing=west,half=bottom]")
+    cmds += _fill(mx - 1, oy + 5, z1, mx + 1, oy + 5, z1, "minecraft:stone_brick_slab[type=bottom]")
+    cmds += _set(mx, oy + 3, z1, "minecraft:soul_lantern[hanging=true]")
+    for px in (mx - 3, mx + 3):
+        if x1 < px < x2:
+            cmds += _fill(px, oy, z1, px, oy + 2, z1, "minecraft:iron_bars")
+    # 南侧开口
+    cmds += _fill(mx, oy, z2, mx, oy + 2, z2, "minecraft:air")
+
+    # 主路 dirt_path + 每排碑前 cobblestone 横路
+    for pz in range(z1 + 1, z2):
+        if (mx, pz) not in occ:
+            cmds += _set(mx, oy - 1, pz, "minecraft:dirt_path")
+            occ.add((mx, pz))
+    for r in range(rows):
+        pz = oz + r * sp + 2
+        if pz < z2:
+            for px in range(x1 + 1, x2):
+                if (px, pz) not in occ:
+                    cmds += _set(px, oy - 1, pz, "minecraft:cobblestone")
+                    occ.add((px, pz))
+
+    # 每碑长明灯（黑石垫）+ 碑后枯花
+    for sx, sy, sz in slots:
+        lx = sx + 2 if sx + 2 < x2 else sx - 2
+        if (lx, sz + 1) not in occ:
+            cmds += _set(lx, sy, sz + 1, "minecraft:polished_blackstone_slab[type=bottom]")
+            cmds += _set(lx, sy + 1, sz + 1, "minecraft:soul_lantern")
+            occ.add((lx, sz + 1))
+        if (sx, sz - 1) not in occ:
+            cmds += _set(sx, sy, sz - 1,
+                         _pick(("minecraft:wither_rose", "minecraft:dead_bush"), sx, sz, 31))
+            occ.add((sx, sz - 1))
+
+    # 枯树（深色橡木少叶）+ 角落祭坛蜡烛
+    for tx, tz, th in ((x1 + 1, z1 + 1, 4), (x2 - 1, z2 - 1, 5)):
+        if (tx, tz) in occ:
+            continue
+        cmds += _fill(tx, oy, tz, tx, oy + th - 1, tz, "minecraft:dark_oak_log")
+        cmds += _set(tx + 1, oy + th - 2, tz, "minecraft:dark_oak_log")
+        cmds += _set(tx, oy + th, tz, "minecraft:dark_oak_leaves[persistent=true]")
+        occ.add((tx, tz))
+    ax, az = x1 + 1, z2 - 1
+    if (ax, az) not in occ and (ax + 1, az) not in occ:
+        cmds += _fill(ax, oy, az, ax + 1, oy, az, "minecraft:polished_blackstone")
+        cmds += _set(ax, oy + 1, az, "minecraft:blackstone")
+        cmds += _set(ax + 1, oy + 1, az, "minecraft:candle[lit=true,candles=3]")
+        occ.add((ax, az)); occ.add((ax + 1, az))
     return cmds
 
 
 def build_visitor_decor_commands(mc_cfg: Dict[str, Any], visitor_count: int) -> List[str]:
-    """铺设串门访客驿站。"""
-    vz = mc_cfg.get("visitor_zone", {})
-    if not vz.get("build_decor", True) or visitor_count <= 0:
+    """访客驿站景观：橡木拱门/窝垫/盆栽/小径/灯笼柱/花丛（幂等）。"""
+    zc = _zone(mc_cfg, "visitor_zone")
+    if zc is None or visitor_count <= 0:
         return []
-    ox, oy, oz = int(vz["origin"]["x"]), int(vz["origin"]["y"]), int(vz["origin"]["z"])
-    spacing = max(3, int(vz.get("spacing", 4)))
-    cols = max(1, int(vz.get("columns", 4)))
-    rows = (visitor_count + cols - 1) // cols
-    x2 = ox + (min(visitor_count, cols) - 1) * spacing + 2
-    z2 = oz + (rows - 1) * spacing + 2
+    ox, oy, oz, sp, cols = zc
+    x1, z1, x2, z2, rows, used = _bounds(ox, oz, sp, cols, visitor_count)
+    slots = list(_slots(ox, oy, oz, sp, cols, visitor_count))
+    occ = _slot_cells(slots)
+    mx = ox + ((used - 1) * sp) // 2
+    cmds: List[str] = []
 
-    return [
-        f"fill {ox - 2} {oy} {oz - 2} {x2} {oy + 4} {z2} minecraft:air",
-        f"fill {ox - 2} {oy - 1} {oz - 2} {x2} {oy - 1} {z2} minecraft:moss_block",
-        f"setblock {ox - 2} {oy + 1} {oz - 2} minecraft:sea_lantern",
-        f"setblock {x2} {oy + 1} {z2} minecraft:sea_lantern",
-    ]
+    cmds += _fill(x1, oy, z1, x2, oy + 7, z2, "minecraft:air")
+    cmds += _fill(x1, oy - 1, z1, x2, oy - 1, z2, "minecraft:moss_block")
+    for bx1, bz1, bx2, bz2 in ((x1, z1, x2, z1), (x1, z2, x2, z2),
+                               (x1, z1, x1, z2), (x2, z1, x2, z2)):
+        cmds += _fill(bx1, oy, bz1, bx2, oy, bz2, "minecraft:oak_fence")
+    for px, pz in ((x1, z1), (x1, z2), (x2, z1), (x2, z2)):
+        cmds += _fill(px, oy, pz, px, oy + 1, pz, "minecraft:oak_log")
+        cmds += _set(px, oy + 2, pz, "minecraft:lantern")
+
+    # 北侧橡木小拱门
+    cmds += _fill(mx - 1, oy, z1, mx + 1, oy + 2, z1, "minecraft:air")
+    for px in (mx - 2, mx + 2):
+        if x1 <= px <= x2:
+            cmds += _fill(px, oy, z1, px, oy + 2, z1, "minecraft:oak_log")
+    cmds += _fill(mx - 2, oy + 3, z1, mx + 2, oy + 3, z1, "minecraft:oak_planks")
+    cmds += _set(mx, oy + 2, z1, "minecraft:lantern[hanging=true]")
+
+    for pz in range(z1 + 1, z2):
+        if (mx, pz) not in occ:
+            cmds += _set(mx, oy - 1, pz, "minecraft:dirt_path")
+            occ.add((mx, pz))
+    for idx, (sx, sy, sz) in enumerate(slots):
+        cmds += _set(sx, sy - 1, sz, "minecraft:oak_planks")
+        px = sx + 2 if sx + 2 < x2 else sx - 2
+        if (px, sz + 1) not in occ:
+            cmds += _set(px, sy, sz + 1, _POTTED[idx % len(_POTTED)])
+            occ.add((px, sz + 1))
+    for pz in (z1 + 2, z2 - 2):
+        for lx in (mx - 2, mx + 2):
+            if x1 < lx < x2 and (lx, pz) not in occ:
+                cmds += _lamp(lx, oy, pz)
+                occ.add((lx, pz))
+    cmds += _scatter_flowers(x1 + 1, z1 + 1, x2 - 1, z2 - 1, oy, occ, 10, 51)
+    return cmds
+
+
+def build_link_road_commands(mc_cfg: Dict[str, Any], pet_count: int, tomb_count: int) -> List[str]:
+    """宠物园东门 ↔ 墓园西门连接道路（坐标由两园边界推导，幂等）。
+
+    两园 y 不同、z 范围无交集、间距不合理时返回 []，绝不写死绝对坐标。
+    须在两园 decor 之后执行：开门洞会覆盖边界栅栏/墙。
+    """
+    g = _zone(mc_cfg, "garden_zone")
+    t = _zone(mc_cfg, "graveyard_zone")
+    if g is None or t is None or pet_count <= 0 or tomb_count <= 0:
+        return []
+    gx, gy, gz, gsp, gcols = g
+    tx, ty, tz, tsp, tcols = t
+    if gy != ty:
+        return []
+    gx1, gz1, gx2, gz2, _gr, _gu = _bounds(gx, gz, gsp, gcols, pet_count)
+    tx1, tz1, tx2, tz2, _tr, _tu = _bounds(tx, tz, tsp, tcols, tomb_count, z_extra=1)
+    if tx1 <= gx2:  # 只支持墓园在宠物园东侧的既有布局
+        return []
+    lo, hi = max(gz1, tz1), min(gz2, tz2)
+    if lo + 2 > hi:  # 交集至少容纳宽 3 道路
+        return []
+    rz = (lo + hi) // 2
+    xs, xe = gx2 + 1, tx1 - 1
+    if xe - xs + 1 < 2 or xe - xs + 1 > 96:
+        return []
+    oy = gy
+    cmds: List[str] = []
+    # 路基清场 + 路面（中间圆石、两侧石砖）+ 路缘草地
+    cmds += _fill(xs, oy, rz - 2, xe, oy + 5, rz + 2, "minecraft:air")
+    cmds += _fill(xs, oy - 1, rz - 2, xe, oy - 1, rz + 2, "minecraft:grass_block")
+    cmds += _fill(xs, oy - 1, rz - 1, xe, oy - 1, rz + 1, "minecraft:stone_bricks")
+    cmds += _fill(xs, oy - 1, rz, xe, oy - 1, rz, "minecraft:cobblestone")
+    # 两端门洞（宽3高3）+ 门柱灯
+    for wall_x, soul in ((gx2, False), (tx1, True)):
+        cmds += _fill(wall_x, oy, rz - 1, wall_x, oy + 2, rz + 1, "minecraft:air")
+        cmds += _fill(wall_x, oy - 1, rz - 1, wall_x, oy - 1, rz + 1, "minecraft:stone_bricks")
+        for pz in (rz - 2, rz + 2):
+            pillar = "minecraft:stone_bricks" if soul else "minecraft:oak_log"
+            cmds += _fill(wall_x, oy, pz, wall_x, oy + 1, pz, pillar)
+            cmds += _set(wall_x, oy + 2, pz,
+                         "minecraft:soul_lantern" if soul else "minecraft:lantern")
+    # 路灯交错 + 路缘花草（确定性）
+    lamp_cells = set()
+    k = 0
+    for px in range(xs + 2, xe, 6):
+        pz = rz - 2 if k % 2 == 0 else rz + 2
+        cmds += _lamp(px, oy, pz)
+        lamp_cells.add((px, pz))
+        k += 1
+    for px in range(xs, xe + 1):
+        for pz in (rz - 2, rz + 2):
+            if (px, pz) in lamp_cells or _hash2(px, pz, 61) % 3:
+                continue
+            cmds += _set(px, oy, pz, _pick(_FLOWERS, px, pz, 62))
+    return cmds
 
 
 def build_pet_commands(pet: MappedPet, mc_cfg: Dict[str, Any]) -> List[str]:

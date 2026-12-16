@@ -28,6 +28,10 @@ python3 mc_bridge.py --mc-config mc_config.yaml export
 python3 mc_bridge.py --mc-config mc_config.yaml visit add "https://example.invalid/?card=1&name=示例熊猫&species=熊猫&status=精神抖擞&garden=星河小园&vitality=76"
 ```
 
+## 园区景观
+
+`--build-decor` 同步时自动铺设完整园区景观（固定坐标、重复同步幂等不叠加）：宠物园每宠半开放窝棚（拼色楼梯顶+地毯）、食盆、角落池塘、树与花丛、石板小径与路灯；墓园入口拱门（悬挂灵魂灯）、每碑长明灯、祭坛蜡烛、枯树与混铺地面；访客驿站橡木拱门与盆栽；宠物园东门与墓园西门之间自动修连接道路（坐标由两园边界推导，两园同高且 z 范围有交集时生成）。建筑避让宠物/墓碑槽位，不影响右键交互。
+
 ## 本地验证
 
 无需启动真实 MC 服务端，即可在本机运行完整自动化验证套件（Mock RCON 协议 + 世界状态模拟 + SNBT/JSON 数据包语法校验 + 隐私脱敏审计 + 一期回归）：
