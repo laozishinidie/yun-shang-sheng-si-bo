@@ -11,15 +11,37 @@ from typing import Any, Dict, List, Optional, Tuple
 from .commands import (
     build_alive_board_commands,
     build_apply_high_load_speed_function,
+    build_bind_capture_pet_function,
+    build_bind_capture_visitor_function,
+    build_bind_desks_commands,
+    build_ceremony_commands,
+    build_find_bound_function,
+    build_home_anchor_commands,
+    build_home_anchors_function,
+    build_hunt_check_function,
+    build_hunt_reveal_function,
+    build_hunt_roll_function,
+    build_morning_report_commands,
+    build_morning_report_function,
+    build_park_ambience_function,
+    build_photo_pose_function,
     build_forceload_commands,
     build_garden_decor_commands,
+    build_graveyard_message_board_commands,
     build_graveyard_decor_commands,
     build_link_road_commands,
+    build_entrance_plaza_commands,
+    build_park_head_light_commands,
     build_pet_commands,
+    build_spawn_entry_function,
+    build_species_sound_function,
     build_sync_bindings_function,
     build_tombstone_commands,
+    build_tomb_light_dispatch_function,
     build_visitor_commands,
+    build_visitor_cards_function,
     build_visitor_decor_commands,
+    build_world_expansion_commands,
 )
 from .config import load_data_json
 from .mapper import MappedPet, MappedTombstone, MappedVisitor, map_pet, map_tombstone, map_visitor
@@ -149,8 +171,15 @@ def build_sync_plan(
     if build_decor:
         commands.extend(build_garden_decor_commands(mc_cfg, len(pets)))
         commands.extend(build_graveyard_decor_commands(mc_cfg, len(tombs)))
+        commands.extend(build_graveyard_message_board_commands(mc_cfg, len(tombs)))
         commands.extend(build_visitor_decor_commands(mc_cfg, len(visitors)))
+        commands.extend(build_bind_desks_commands(mc_cfg))
         commands.extend(build_link_road_commands(mc_cfg, len(pets), len(tombs)))
+        commands.extend(build_world_expansion_commands(mc_cfg, len(pets), len(tombs)))
+        commands.extend(build_entrance_plaza_commands(mc_cfg))
+    # 晨报牌每次同步都按当前数据刷新（即使在无装饰的增量同步里也更新牌面）
+    commands.extend(build_morning_report_commands(
+        mc_cfg, pets, tombs, visitors, raw_accounts, data.get("garden") or {}))
     for pet in pets:
         commands.extend(build_pet_commands(pet, mc_cfg))
     for tomb in tombs:
@@ -158,6 +187,10 @@ def build_sync_plan(
     commands.extend(build_alive_board_commands(raw_accounts, mc_cfg))
     for vis in visitors:
         commands.extend(build_visitor_commands(vis, mc_cfg))
+    # 夜间照度兜底：树冠/屋檐下按头部层补满级光方块线，只替换空气
+    # （light 方块无碰撞、可穿过；y=oy+1 位于树冠下，保证树下夜间照度 ≥10 级）
+    commands.extend(build_park_head_light_commands(mc_cfg, len(pets), len(tombs), len(visitors)))
+    commands.extend(build_home_anchor_commands(pets, mc_cfg))
 
     return {
         "data": data,
@@ -166,7 +199,24 @@ def build_sync_plan(
         "visitors": visitors,
         "commands": commands,
         "bindings_function": build_sync_bindings_function(pets, visitors),
+        "home_anchors_function": build_home_anchors_function(pets, mc_cfg),
+        "park_ambience_function": build_park_ambience_function(mc_cfg, len(pets), len(tombs)),
+        "spawn_entry_function": build_spawn_entry_function(mc_cfg),
+        "species_ambient_function": build_species_sound_function(pets, visitors, "ambient"),
+        "species_pat_sound_function": build_species_sound_function(pets, visitors, "pat"),
+        "species_eat_sound_function": build_species_sound_function(pets, visitors, "eat"),
         "high_load_function": build_apply_high_load_speed_function(mc_cfg),
+        "bind_capture_pet_function": build_bind_capture_pet_function(pets),
+        "bind_capture_visitor_function": build_bind_capture_visitor_function(visitors),
+        "find_bound_function": build_find_bound_function(pets, visitors, mc_cfg),
+        "tomb_light_dispatch_function": build_tomb_light_dispatch_function(tombs, mc_cfg),
+        "visitor_cards_function": build_visitor_cards_function(visitors),
+        "photo_pose_function": build_photo_pose_function(visitors, mc_cfg),
+        "morning_report_function": build_morning_report_function(
+            pets, tombs, visitors, raw_accounts, data.get("garden") or {}),
+        "hunt_roll_function": build_hunt_roll_function(pets, visitors),
+        "hunt_check_function": build_hunt_check_function(pets, visitors, mc_cfg),
+        "hunt_reveal_function": build_hunt_reveal_function(pets, visitors),
         "telemetry_notice": check_telemetry_transparent(mc_cfg),
     }
 
@@ -176,11 +226,61 @@ def _write_generated_datapack_functions(
     bindings_code: str,
     high_load_code: str,
     snapshot_commands: Optional[List[str]] = None,
+    home_anchors_code: Optional[str] = None,
+    park_ambience_code: Optional[str] = None,
+    spawn_entry_code: Optional[str] = None,
+    species_ambient_code: Optional[str] = None,
+    species_pat_sound_code: Optional[str] = None,
+    species_eat_sound_code: Optional[str] = None,
+    bind_capture_pet_code: Optional[str] = None,
+    bind_capture_visitor_code: Optional[str] = None,
+    find_bound_code: Optional[str] = None,
+    tomb_light_dispatch_code: Optional[str] = None,
+    visitor_cards_code: Optional[str] = None,
+    photo_pose_code: Optional[str] = None,
+    morning_report_code: Optional[str] = None,
+    hunt_roll_code: Optional[str] = None,
+    hunt_check_code: Optional[str] = None,
+    hunt_reveal_code: Optional[str] = None,
 ) -> None:
     gen_dir = Path(datapack_dir) / "data" / "yssb" / "function" / "generated"
     gen_dir.mkdir(parents=True, exist_ok=True)
     (gen_dir / "sync_bindings.mcfunction").write_text(bindings_code, encoding="utf-8")
     (gen_dir / "apply_high_load_speed.mcfunction").write_text(high_load_code, encoding="utf-8")
+    if home_anchors_code is not None:
+        (gen_dir / "home_anchors.mcfunction").write_text(home_anchors_code, encoding="utf-8")
+    if park_ambience_code is not None:
+        (gen_dir / "park_ambience.mcfunction").write_text(park_ambience_code, encoding="utf-8")
+    if spawn_entry_code is not None:
+        (gen_dir / "spawn_entry.mcfunction").write_text(spawn_entry_code, encoding="utf-8")
+    if species_ambient_code is not None:
+        (gen_dir / "species_ambient.mcfunction").write_text(species_ambient_code, encoding="utf-8")
+    if species_pat_sound_code is not None:
+        (gen_dir / "species_pat_sound.mcfunction").write_text(species_pat_sound_code, encoding="utf-8")
+    if species_eat_sound_code is not None:
+        (gen_dir / "species_eat_sound.mcfunction").write_text(species_eat_sound_code, encoding="utf-8")
+    if bind_capture_pet_code is not None:
+        (gen_dir / "bind_capture_pet.mcfunction").write_text(bind_capture_pet_code, encoding="utf-8")
+    if bind_capture_visitor_code is not None:
+        (gen_dir / "bind_capture_visitor.mcfunction").write_text(
+            bind_capture_visitor_code, encoding="utf-8")
+    if find_bound_code is not None:
+        (gen_dir / "find_bound.mcfunction").write_text(find_bound_code, encoding="utf-8")
+    if tomb_light_dispatch_code is not None:
+        (gen_dir / "tomb_light_dispatch.mcfunction").write_text(
+            tomb_light_dispatch_code, encoding="utf-8")
+    if visitor_cards_code is not None:
+        (gen_dir / "visitor_cards.mcfunction").write_text(visitor_cards_code, encoding="utf-8")
+    if photo_pose_code is not None:
+        (gen_dir / "photo_pose.mcfunction").write_text(photo_pose_code, encoding="utf-8")
+    if morning_report_code is not None:
+        (gen_dir / "morning_report.mcfunction").write_text(morning_report_code, encoding="utf-8")
+    if hunt_roll_code is not None:
+        (gen_dir / "hunt_roll.mcfunction").write_text(hunt_roll_code, encoding="utf-8")
+    if hunt_check_code is not None:
+        (gen_dir / "hunt_check.mcfunction").write_text(hunt_check_code, encoding="utf-8")
+    if hunt_reveal_code is not None:
+        (gen_dir / "hunt_reveal.mcfunction").write_text(hunt_reveal_code, encoding="utf-8")
     if snapshot_commands is not None:
         snap_body = "# 由 mc_bridge 自动生成的离线全量同步函数（无 RCON 模式可直接 /function yssb:generated/snapshot）\n"
         snap_body += "\n".join(snapshot_commands) + "\n"
@@ -208,9 +308,9 @@ def _cleanup_removed_slots(
                 execute_fn(c)
 
     gy = (mc_cfg or {}).get("graveyard_zone", {})
-    spacing = max(3, int(gy.get("spacing", 4)))
-    cols = max(1, int(gy.get("columns", 4)))
-    origin = gy.get("origin", {"x": 32, "y": 64, "z": 0})
+    spacing = max(3, int(gy.get("spacing", 6)))
+    cols = max(1, int(gy.get("columns", 6)))
+    origin = gy.get("origin", {"x": 64, "y": 64, "z": 0})
     for old_id in prev_state.get("tomb_ids", []):
         if old_id not in cur_tomb_ids:
             idx = int(old_id.split("_")[-1])
@@ -220,7 +320,10 @@ def _cleanup_removed_slots(
             cmds = [
                 f"kill @e[tag=yssb_tomb_label,tag=yssb_{old_id}]",
                 f"kill @e[tag=yssb_tomb_interact,tag=yssb_{old_id}]",
+                f"kill @e[tag=yssb_tomb_candle_label,tag=yssb_{old_id}]",
                 f"fill {tx} {ty} {tz} {tx} {ty + 1} {tz + 1} minecraft:air",
+                f"execute if block {tx + 2} {ty} {tz} minecraft:candle run "
+                f"setblock {tx + 2} {ty} {tz} minecraft:air",
             ]
             removed_cmds.extend(cmds)
             for c in cmds:
@@ -284,12 +387,47 @@ def sync_via_rcon(
         for cmd in plan["commands"]:
             client.command(cmd)
             sent_commands.append(cmd)
+        # 活园区仪式：只对相对上轮新增的宠物/墓碑办，首次同步不刷屏
+        if prev_state.get("pet_ids") or prev_state.get("tomb_ids"):
+            gz = mc_cfg.get("garden_zone", {})
+            gy = mc_cfg.get("graveyard_zone", {})
+            for pet in plan["pets"]:
+                if pet.slot_id not in prev_state.get("pet_ids", []):
+                    idx = int(pet.slot_id.split("_")[-1])
+                    sp = max(3, int(gz.get("spacing", 8))); cols = max(1, int(gz.get("columns", 6)))
+                    og = gz["origin"]
+                    cx = int(og["x"]) + (idx % cols) * sp; cz = int(og["z"]) + (idx // cols) * sp
+                    for cmd in build_ceremony_commands("pet", pet.name, cx, int(og["y"]), cz):
+                        client.command(cmd); sent_commands.append(cmd)
+            for tomb in plan["tombs"]:
+                if tomb.slot_id not in prev_state.get("tomb_ids", []):
+                    idx = int(tomb.slot_id.split("_")[-1])
+                    sp = max(3, int(gy.get("spacing", 6))); cols = max(1, int(gy.get("columns", 6)))
+                    og = gy["origin"]
+                    cx = int(og["x"]) + (idx % cols) * sp; cz = int(og["z"]) + (idx // cols) * sp
+                    for cmd in build_ceremony_commands("tomb", tomb.name, cx, int(og["y"]), cz):
+                        client.command(cmd); sent_commands.append(cmd)
 
     # 同时更新数据包生成辅助函数（如存在）
     dp_dir = mc_cfg["paths"].get("datapack_dir")
     if dp_dir and Path(dp_dir).is_dir():
         snap = plan["commands"] if mc_cfg.get("sync", {}).get("write_snapshot_function", True) else None
-        _write_generated_datapack_functions(dp_dir, plan["bindings_function"], plan["high_load_function"], snap)
+        _write_generated_datapack_functions(dp_dir, plan["bindings_function"], plan["high_load_function"], snap,
+                                            plan.get("home_anchors_function"), plan.get("park_ambience_function"),
+                                            plan.get("spawn_entry_function"),
+                                            plan.get("species_ambient_function"),
+                                            plan.get("species_pat_sound_function"),
+                                            plan.get("species_eat_sound_function"),
+                                            plan.get("bind_capture_pet_function"),
+                                            plan.get("bind_capture_visitor_function"),
+                                            plan.get("find_bound_function"),
+                                            plan.get("tomb_light_dispatch_function"),
+                                            plan.get("visitor_cards_function"),
+                                            plan.get("photo_pose_function"),
+                                            plan.get("morning_report_function"),
+                                            plan.get("hunt_roll_function"),
+                                            plan.get("hunt_check_function"),
+                                            plan.get("hunt_reveal_function"))
 
     new_state = {
         "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -334,6 +472,22 @@ def export_offline_snapshot(
             plan["bindings_function"],
             plan["high_load_function"],
             plan["commands"],
+            plan.get("home_anchors_function"),
+            plan.get("park_ambience_function"),
+            plan.get("spawn_entry_function"),
+            plan.get("species_ambient_function"),
+            plan.get("species_pat_sound_function"),
+            plan.get("species_eat_sound_function"),
+            plan.get("bind_capture_pet_function"),
+            plan.get("bind_capture_visitor_function"),
+            plan.get("find_bound_function"),
+            plan.get("tomb_light_dispatch_function"),
+            plan.get("visitor_cards_function"),
+            plan.get("photo_pose_function"),
+            plan.get("morning_report_function"),
+            plan.get("hunt_roll_function"),
+            plan.get("hunt_check_function"),
+            plan.get("hunt_reveal_function"),
         )
 
     return {

@@ -1,0 +1,27 @@
+# 由 mc_bridge 自动生成：昼夜氛围粒子（#daytime 由 tick_slow 写入）
+execute if score #daytime yssb_timer matches 0..11999 run particle minecraft:cherry_leaves 20 67 -1 12.5 1.5 3.0 0.0 10 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:flame -5 66 -6 0.15 0.2 0.15 0.01 2 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:flame 45 66 -6 0.15 0.2 0.15 0.01 2 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:flame -5 66 5 0.15 0.2 0.15 0.01 2 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:flame 45 66 5 0.15 0.2 0.15 0.01 2 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow 20 66 -1 12.5 1.5 3.0 0.0 10 normal
+execute if score #daytime yssb_timer matches 0..11999 run particle minecraft:cherry_leaves 51 67 37 24.0 1.5 8.0 0.0 14 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:end_rod -39 66 37 16.0 1.0 7.0 0.0 8 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow -39 66 37 20.0 2.0 8.0 0.0 18 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow 51 66 37 48.0 2.0 16.0 0.0 24 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow -48 66 -40 20.0 3.0 12.0 0.0 14 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow 83 66 -40 18.0 3.0 12.0 0.0 12 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:flame 23 75 -41 0.3 0.4 0.3 0.01 3 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:soul 73 65 -1 7.0 1.2 3.0 0.0 8 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:soul_fire_flame 59 66 -6 0.25 0.35 0.25 0.01 3 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:soul_fire_flame 87 66 -6 0.25 0.35 0.25 0.01 3 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:soul_fire_flame 59 66 5 0.25 0.35 0.25 0.01 3 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:soul_fire_flame 87 66 5 0.25 0.35 0.25 0.01 3 normal
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow -39 65 37 16.0 1.4 10.0 0.02 26 force
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:end_rod -39 66 37 16.0 1.8 10.0 0.0 12 force
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow 83 65 -40 18.0 1.4 12.0 0.02 26 force
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:end_rod 83 66 -40 18.0 1.8 12.0 0.0 12 force
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow 20 65 -2 26.0 1.4 18.0 0.02 24 force
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:end_rod 20 66 -2 26.0 1.8 18.0 0.0 10 force
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:glow 51 65 37 28.0 1.4 18.0 0.02 24 force
+execute if score #daytime yssb_timer matches 12000..23999 run particle minecraft:end_rod 51 66 37 28.0 1.8 18.0 0.0 10 force

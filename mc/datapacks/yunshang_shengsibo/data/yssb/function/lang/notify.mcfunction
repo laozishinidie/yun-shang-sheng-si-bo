@@ -1,0 +1,3 @@
+# 进服语言/音乐/回程用法提示（按当前语言显示）
+execute unless score @s yssb_lang matches 1 run tellraw @s [{"text":"[云上生死簿] ","color":"gold"},{"text":"欢迎入园！入口「🌐 语言台」或指令 /trigger yssb_lang_cmd set 1 切换中英文；","color":"green"},{"text":"「🎵 音乐台」或 /trigger yssb_music_cmd set 1 开关音乐；卡住时 /trigger yssb_escape set 1 回入口。","color":"#e2e8f0"}]
+execute if score @s yssb_lang matches 1 run tellraw @s [{"text":"[YSSB] ","color":"gold"},{"text":"Welcome! Use the 🌐 Language desk or /trigger yssb_lang_cmd set 1 to switch language; ","color":"green"},{"text":"🎵 Music desk or /trigger yssb_music_cmd set 1 toggles music; stuck? /trigger yssb_escape set 1 returns to spawn.","color":"#e2e8f0"}]

@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact_hunt": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:interaction",
+          "nbt": "{Tags:[\"yssb_hunt_desk\"]}"
+        }
+      }
+    }
+  },
+  "rewards": {
+    "function": "yssb:hunt/start"
+  }
+}

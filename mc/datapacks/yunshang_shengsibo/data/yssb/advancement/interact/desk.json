@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact_desk": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:interaction",
+          "nbt": "{Tags:[\"yssb_desk\"]}"
+        }
+      }
+    }
+  },
+  "rewards": {
+    "function": "yssb:bind/interact"
+  }
+}

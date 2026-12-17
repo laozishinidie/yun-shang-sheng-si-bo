@@ -29,30 +29,30 @@ garden_zone:
     x: 0
     y: 64
     z: 0
-  spacing: 5                                      # 每只宠物窝垫间距 >= 5 格，防右键交互误触
-  columns: 4                                      # 每行最多 4 只，超出自动换行
+  spacing: 8                                      # 每只宠物窝棚间距 8 格，溜达半径 3 格互不串窝
+  columns: 6                                      # 每行最多 6 只，超出自动换行
   build_decor: true                               # 首次同步加 --build-decor 时铺设草地、木栅栏与灯笼
 
 # 2. 账号真墓园区域（data.json 中 dead / coma 账号自动立碑刻字）
 graveyard_zone:
   origin:
-    x: 32
+    x: 64
     y: 64
     z: 0
-  spacing: 4                                      # 每座墓碑间距 >= 4 格，留出扫墓通道
-  columns: 4                                      # 每排 4 座
+  spacing: 6                                      # 每座墓碑间距 6 格，扫墓通道宽敞
+  columns: 6                                      # 每排 6 座
   build_decor: true                               # 铺设灰化土、苔石砖墙与灵魂灯笼
   include_alive_board: true                       # 墓园入口立牌展示仍存活 AI 账号余额
 
 # 3. 访客串门驿站（仅由一期宠物名片链接公开 5 字段生成）
 visitor_zone:
   origin:
-    x: -28
+    x: -56
     y: 64
     z: 0
-  spacing: 4
-  columns: 4
-  max_visitors: 12                                # 最多同时接待 12 只访客宠物
+  spacing: 6
+  columns: 6
+  max_visitors: 18                                # 最多同时接待 18 只访客宠物
   ttl_hours: 24                                   # 访客默认停留 24 小时后自动离园
   build_decor: true
 

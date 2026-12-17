@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact_photo": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:interaction",
+          "nbt": "{Tags:[\"yssb_photo_desk\"]}"
+        }
+      }
+    }
+  },
+  "rewards": {
+    "function": "yssb:photo/take"
+  }
+}

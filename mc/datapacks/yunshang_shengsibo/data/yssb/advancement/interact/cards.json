@@ -1,0 +1,16 @@
+{
+  "criteria": {
+    "interact_cards": {
+      "trigger": "minecraft:player_interacted_with_entity",
+      "conditions": {
+        "entity": {
+          "type": "minecraft:interaction",
+          "nbt": "{Tags:[\"yssb_cards_desk\"]}"
+        }
+      }
+    }
+  },
+  "rewards": {
+    "function": "yssb:visitor/show_cards"
+  }
+}

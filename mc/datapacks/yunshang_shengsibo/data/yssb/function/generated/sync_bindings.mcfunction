@@ -1,1 +1,19 @@
-# 占位文件：运行 mc_bridge 同步后生成真实快照，生成内容不进仓库（见 .gitignore）
+# 由 mc_bridge 自动生成：宠物与访客头顶浮空牌 + 交互框实时绑定跟随
+execute as @e[tag=yssb_pet,tag=yssb_pet_0] at @s run tp @e[tag=yssb_pet_label,tag=yssb_pet_label_0,limit=1] ~ ~2.47 ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_0] at @s run tp @e[tag=yssb_pet_interact,tag=yssb_pet_interact_0,limit=1] ~ ~ ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_1] at @s run tp @e[tag=yssb_pet_label,tag=yssb_pet_label_1,limit=1] ~ ~2.46 ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_1] at @s run tp @e[tag=yssb_pet_interact,tag=yssb_pet_interact_1,limit=1] ~ ~ ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_2] at @s run tp @e[tag=yssb_pet_label,tag=yssb_pet_label_2,limit=1] ~ ~2.57 ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_2] at @s run tp @e[tag=yssb_pet_interact,tag=yssb_pet_interact_2,limit=1] ~ ~ ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_3] at @s run tp @e[tag=yssb_pet_label,tag=yssb_pet_label_3,limit=1] ~ ~2.59 ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_3] at @s run tp @e[tag=yssb_pet_interact,tag=yssb_pet_interact_3,limit=1] ~ ~ ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_4] at @s run tp @e[tag=yssb_pet_label,tag=yssb_pet_label_4,limit=1] ~ ~2.47 ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_4] at @s run tp @e[tag=yssb_pet_interact,tag=yssb_pet_interact_4,limit=1] ~ ~ ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_5] at @s run tp @e[tag=yssb_pet_label,tag=yssb_pet_label_5,limit=1] ~ ~2.8 ~
+execute as @e[tag=yssb_pet,tag=yssb_pet_5] at @s run tp @e[tag=yssb_pet_interact,tag=yssb_pet_interact_5,limit=1] ~ ~ ~
+execute as @e[tag=yssb_visitor,tag=yssb_vis_0] at @s run tp @e[tag=yssb_visitor_label,tag=yssb_visitor_label_0,limit=1] ~ ~2.35 ~
+execute as @e[tag=yssb_visitor,tag=yssb_vis_0] at @s run tp @e[tag=yssb_visitor_interact,tag=yssb_visitor_interact_0,limit=1] ~ ~ ~
+execute as @e[tag=yssb_visitor,tag=yssb_vis_1] at @s run tp @e[tag=yssb_visitor_label,tag=yssb_visitor_label_1,limit=1] ~ ~2.35 ~
+execute as @e[tag=yssb_visitor,tag=yssb_vis_1] at @s run tp @e[tag=yssb_visitor_interact,tag=yssb_visitor_interact_1,limit=1] ~ ~ ~
+execute as @e[tag=yssb_visitor,tag=yssb_vis_2] at @s run tp @e[tag=yssb_visitor_label,tag=yssb_visitor_label_2,limit=1] ~ ~2.35 ~
+execute as @e[tag=yssb_visitor,tag=yssb_vis_2] at @s run tp @e[tag=yssb_visitor_interact,tag=yssb_visitor_interact_2,limit=1] ~ ~ ~

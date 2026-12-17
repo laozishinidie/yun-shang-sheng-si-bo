@@ -1,7 +1,9 @@
 # 二期 MC 大世界版 · 本地验证说明
 
-> 验证日期：2026-12-14 · 验证环境：Windows 10 x64 · Python 3.12.16（纯标准库）· 本地 TCP Socket Mock RCON · 未经真实 MC 服务端（本地无 Java/MC 安装）
+> 验证日期：2026-12-14（基础版）· 最终追加验证：2026-12-16（段 1~6 全部完成后） · 验证环境：Windows 10 x64 · Python 3.12.16（纯标准库）· 本地 TCP Socket Mock RCON · 未经真实 MC 服务端（本地无可用 Java/MC 服务端）
 > 所有验证均在本地完成，**未连接任何外部服务、未向 GitHub 或任何远端提交/推送**。RCON 验证使用本机回环地址上的真实 TCP Socket 协议模拟服务端收包断言，未外发任何真实请求。
+>
+> **阅读提示**：本文第 1~7 节记录的是二期基础版（当初 7 组套件）的验证过程，文中命令数、文件数、JSON 数等均为当时基线；段 1~6 追加后全量套件已扩为 **13 组**，最终结果、后续功能段和最终生成的函数列表见文末「最终版追加验证」；各段独立改动与差分见工作区 `MC_PARK_STAGE1_REPORT.md` ~ `MC_PARK_STAGE6_REPORT.md`。
 
 ## 验证结论总览
 
@@ -10,7 +12,9 @@
 ```bash
 cd mc
 python3 tests/verify_mc_phase2.py
-# 末行输出：ALL 7 PHASE-2 MC VERIFICATION SUITES PASSED!
+# 末行输出：ALL 13 PHASE-2 MC VERIFICATION SUITES PASSED!
+# 另跑夜间照度审计：
+python3 tests/audit_night_light.py
 ```
 
 | # | 验证域 | 结论 | 关键证据 |
@@ -122,3 +126,38 @@ $ python3 mc_bridge.py --data tests/sample_data.json export --out <tmp>/snapshot
 
 - 本机未安装 Java / Minecraft，无法启动真实 MC 服务端做画面级实测；已用「真实 TCP Socket 二进制协议 Mock + 全量命令 SNBT/JSON 静态校验 + MC 1.21 规范审计」三层替代验证。命令模板均按 1.21~1.21.4 官方 Wiki 语法编写（告示牌 `front_text/back_text/is_waxed`、`text_display` 单组件多行文本、`interaction` 命中框、`player_interacted_with_entity` 进度触发、单数目录、属性 ID 前缀分版本处理）。
 - 1.21.5+ 的 SNBT 文本组件格式已预留 `world.sign_format: "snbt"` 开关并通过 SNBT 配平校验，但未在真实 1.21.5 服务端实测。
+
+---
+
+## 最终版追加验证（2026-12-16，段 1~6）
+
+### 套件与结果
+
+- `mc/tests/verify_mc_phase2.py`：**`ALL 13 PHASE-2 MC VERIFICATION SUITES PASSED!`**
+  - 段 1：夜晚照度（新增 `audit_night_light.py`）。
+  - 段 2：访客账号绑定 + 找宠物（第 9 组）。
+  - 段 3：喂食/摸头/献花/点灯/留言（第 10 组）。
+  - 段 4：串门名片 + 合影（第 11 组）。
+  - 段 5：萤火虫 + 晨报牌（第 12 组）。
+  - 段 6：找宠物寻宝小游戏（第 13 组）。
+- `mc/tests/audit_night_light.py`：**通过**。访客 0/18 人均为最低 **10 级**，低于 10 级 **0 个**；仅 15 级高亮源单独照明最低仍为 10 级；当前道路/地面目标 **12,106** 个。
+- 每段交付包都已重新解压后复跑上述验证；最终整包另行复跑（见最终交付记录）。
+
+### 第 13 组：找宠物寻宝小游戏验证明细
+
+- 入口「寻宝台」交互进度 `yssb:interact/hunt`、奖励函数 `yssb:hunt/start`、tick 兜底全部存在；0 访客/0 宠物时也有兜底文案。
+- 6 只服务器宠物 + 2 位访客 = 8 个目标：`hunt_roll` 随机范围 `1..8`、8 条线索、8 个命中分支、8 个目标失踪分支；命中半径 3 格。
+- 目标仅公布园区、品种、状态、名字字数，不直接公布名字；成功揭晓函数才公布目标名字与园区。
+- 命中后 `yssb_hunt_wins` 个人累计 +1、发放绿宝石 ×1、粒子与音效、全员广播；目标在同步后离开园区会自动结束本轮。
+- 寻宝台标签独立（不挂 `yssb_desk`），不与绑定台/寻宠台/名片台/合影点/晨报牌串触发。
+- 离线导出真实写入 `generated/hunt_roll.mcfunction`、`generated/hunt_check.mcfunction`、`generated/hunt_reveal.mcfunction`；无敏感信息泄漏。
+
+### 全量数据包最终规模
+
+- 当前全量套件第 6 组审计：14 个 JSON、67 个 `.mcfunction`、8 个交互进度，全部引用目标存在、SNBT 配平、无外联/无遗传/无买卖市场关键词。
+- 生成函数包括：`sync_bindings`、`apply_high_load_speed`、`home_anchors`、`park_ambience`、`bind_capture_pet`、`bind_capture_visitor`、`find_bound`、`tomb_light_dispatch`、`visitor_cards`、`photo_pose`、`morning_report`、`hunt_roll`、`hunt_check`、`hunt_reveal`、`snapshot`。
+
+### 仍未完成的真实服实测
+
+- 本机没有安装 Minecraft 1.21+ 服务端与客户端（只找到 JDK 17 与 Android Studio 自带 Java 25），网络下载通道也不可用，**真服画面级实测截图未能在此环境完成**。
+- 已完成的替代验证是：真实 TCP Socket Mock RCON 二进制协议端到端 + 世界方块回放/照度审计 + 数据包 JSON/SNBT/函数引用静态审计 + 8 目标生成函数与离线导出断言。真实服务端验收时请重点检查：寻宝台右键是否出新线索、靠近目标 3 格是否命中并发绿宝石、0 访客时是否提示、晨报牌/萤火虫是否仍在。

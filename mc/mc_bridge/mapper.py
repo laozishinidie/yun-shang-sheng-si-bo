@@ -89,6 +89,102 @@ SPECIES_TO_ENTITY: Dict[str, str] = {
     "神秘品种": "minecraft:allay",
 }
 
+# ---- 品种外观 / 叫声 / 动作 档案（1.21.4 原版字段与音效 id，确定性稳定）----
+# 每个实体类型给出：可选外观变体字段与取值列表、原生叫声(摸头/日常)与进食音效、动作档位。
+# 变体按「品种:宠物名」稳定散列选取：同品种不同宠物也可能换毛色，一眼区分。
+
+ENTITY_VARIANTS: Dict[str, Tuple[str, List[Any]]] = {
+    "minecraft:fox": ("Type", ["red", "snow"]),
+    "minecraft:wolf": ("variant", [
+        "minecraft:pale", "minecraft:woods", "minecraft:ashen", "minecraft:black",
+        "minecraft:chestnut", "minecraft:rusty", "minecraft:snowy", "minecraft:striped",
+        "minecraft:spotted"]),
+    "minecraft:cat": ("variant", [
+        "minecraft:tabby", "minecraft:black", "minecraft:red", "minecraft:siamese",
+        "minecraft:british_shorthair", "minecraft:calico", "minecraft:persian",
+        "minecraft:ragdoll", "minecraft:white", "minecraft:jellie", "minecraft:all_black"]),
+    "minecraft:rabbit": ("RabbitType", [0, 1, 2, 3, 4, 5]),
+    "minecraft:parrot": ("Variant", [0, 1, 2, 3, 4]),
+    "minecraft:frog": ("variant", ["minecraft:temperate", "minecraft:warm", "minecraft:cold"]),
+    "minecraft:axolotl": ("Variant", [0, 1, 2, 3, 4]),
+    "minecraft:panda": ("MainGene", ["normal", "aggressive", "lazy", "worried", "playful", "weak", "brown"]),
+    "minecraft:sheep": ("Color", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]),
+    "minecraft:llama": ("Variant", [0, 1, 2, 3]),
+    "minecraft:cow": ("variant", ["minecraft:temperate", "minecraft:cold", "minecraft:warm"]),
+    "minecraft:chicken": ("variant", ["minecraft:temperate", "minecraft:cold", "minecraft:warm"]),
+    "minecraft:pig": ("variant", ["minecraft:temperate", "minecraft:cold", "minecraft:warm"]),
+}
+
+# 实体类型 -> (日常叫声, 进食/开心叫声)。用于靠近时叫、摸头与喂食的开心反馈。
+ENTITY_SOUNDS: Dict[str, Tuple[str, str]] = {
+    "minecraft:fox": ("minecraft:entity.fox.ambient", "minecraft:entity.fox.eat"),
+    "minecraft:wolf": ("minecraft:entity.wolf.ambient", "minecraft:entity.wolf.whine"),
+    "minecraft:cat": ("minecraft:entity.cat.ambient", "minecraft:entity.cat.purreow"),
+    "minecraft:ocelot": ("minecraft:entity.ocelot.ambient", "minecraft:entity.ocelot.eat"),
+    "minecraft:panda": ("minecraft:entity.panda.ambient", "minecraft:entity.panda.eat"),
+    "minecraft:parrot": ("minecraft:entity.parrot.ambient", "minecraft:entity.parrot.eat"),
+    "minecraft:cow": ("minecraft:entity.cow.ambient", "minecraft:entity.cow.ambient"),
+    "minecraft:sheep": ("minecraft:entity.sheep.ambient", "minecraft:entity.sheep.eat"),
+    "minecraft:pig": ("minecraft:entity.pig.ambient", "minecraft:entity.pig.ambient"),
+    "minecraft:chicken": ("minecraft:entity.chicken.ambient", "minecraft:entity.chicken.ambient"),
+    "minecraft:rabbit": ("minecraft:entity.rabbit.ambient", "minecraft:entity.rabbit.ambient"),
+    "minecraft:dolphin": ("minecraft:entity.dolphin.ambient", "minecraft:entity.dolphin.play"),
+    "minecraft:turtle": ("minecraft:entity.turtle.ambient_land", "minecraft:entity.turtle.swim"),
+    "minecraft:axolotl": ("minecraft:entity.axolotl.idle_water", "minecraft:entity.axolotl.swim"),
+    "minecraft:allay": ("minecraft:entity.allay.ambient_without_item", "minecraft:entity.allay.item_given"),
+    "minecraft:sniffer": ("minecraft:entity.sniffer.happy", "minecraft:entity.sniffer.eat"),
+    "minecraft:horse": ("minecraft:entity.horse.ambient", "minecraft:entity.horse.eat"),
+    "minecraft:goat": ("minecraft:entity.goat.ambient", "minecraft:entity.goat.eat"),
+    "minecraft:frog": ("minecraft:entity.frog.ambient", "minecraft:entity.frog.eat"),
+    "minecraft:bee": ("minecraft:entity.bee.loop", "minecraft:entity.bee.pollinate"),
+    "minecraft:camel": ("minecraft:entity.camel.ambient", "minecraft:entity.camel.eat"),
+    "minecraft:armadillo": ("minecraft:entity.armadillo.ambient", "minecraft:entity.armadillo.eat"),
+    "minecraft:llama": ("minecraft:entity.llama.ambient", "minecraft:entity.llama.eat"),
+    "minecraft:polar_bear": ("minecraft:entity.polar_bear.ambient", "minecraft:entity.polar_bear.ambient"),
+}
+
+# 实体类型 -> 动作档位（fly 扑腾/悬停、hop 蹦跳、swim 游动、waddle 摇摆、walk 常规步行）
+ENTITY_MOVEMENT: Dict[str, str] = {
+    "minecraft:parrot": "fly",
+    "minecraft:allay": "fly",
+    "minecraft:bee": "fly",
+    "minecraft:rabbit": "hop",
+    "minecraft:frog": "hop",
+    "minecraft:chicken": "waddle",
+    "minecraft:penguin": "waddle",
+    "minecraft:dolphin": "swim",
+    "minecraft:turtle": "swim",
+    "minecraft:axolotl": "swim",
+    "minecraft:glow_squid": "swim",
+}
+
+
+def _stable_index(seed: str, n: int) -> int:
+    return hashlib.sha256(seed.encode("utf-8")).digest()[0] % max(1, n)
+
+
+def pick_entity_variant(entity_type: str, seed: str) -> Dict[str, Any]:
+    """按稳定散列挑选实体外观变体 NBT（无变体返回空 dict）。"""
+    table = ENTITY_VARIANTS.get(entity_type)
+    if not table:
+        return {}
+    field, values = table
+    idx = _stable_index(seed, len(values))
+    if entity_type == "minecraft:panda":
+        return {"MainGene": values[idx], "HiddenGene": values[idx]}
+    return {field: values[idx]}
+
+
+def entity_audio(entity_type: str) -> Tuple[str, str]:
+    """返回 (日常叫声, 开心/进食叫声) 音效 id；无档位返回空串。"""
+    return ENTITY_SOUNDS.get(entity_type, ("", ""))
+
+
+def entity_movement(entity_type: str) -> str:
+    """返回动作档位字符串（walk/fly/hop/swim/waddle）。"""
+    return ENTITY_MOVEMENT.get(entity_type, "walk")
+
+
 # 地区关键词 -> 候选品种列表（species 留空时自动按地区映射）
 REGION_SPECIES_RULES: List[Tuple[Tuple[str, ...], Tuple[str, ...]]] = [
     (("日本", "东京", "大阪", "樱花", "jp", "tokyo", "osaka"), ("狐狸", "柴犬", "猫")),
@@ -254,6 +350,10 @@ class MappedPet:
     status_color: str
     countdown_line: str
     countdown_color: str
+    variant_nbt: Dict[str, Any] = field(default_factory=dict)
+    ambient_sound: str = ""
+    eat_sound: str = ""
+    movement_style: str = "walk"
     tags: List[str] = field(default_factory=list)
     hunger_reason: str = ""
     load_ratio: float = 0.0
@@ -292,6 +392,10 @@ class MappedVisitor:
     is_aquatic: bool
     scale: float
     max_health: float
+    variant_nbt: Dict[str, Any] = field(default_factory=dict)
+    ambient_sound: str = ""
+    eat_sound: str = ""
+    movement_style: str = "walk"
     tags: List[str] = field(default_factory=list)
     added_at: str = ""
     expires_at: str = ""
@@ -304,6 +408,9 @@ def map_pet(pet: Dict[str, Any], index: int, today: Optional[date] = None) -> Ma
     region = sanitize_display_text(pet.get("region"), max_len=24, fallback="")
     species, entity_type = map_species_and_entity(pet.get("species"), pet.get("region"))
     is_aquatic = entity_type in AQUATIC_ENTITIES
+    variant_nbt = pick_entity_variant(entity_type, seed=f"{species}:{name}")
+    ambient_sound, eat_sound = entity_audio(entity_type)
+    movement_style = entity_movement(entity_type)
 
     try:
         cores = max(1, int(round(float(pet.get("cpu_cores") or 1))))
@@ -459,6 +566,8 @@ def map_pet(pet: Dict[str, Any], index: int, today: Optional[date] = None) -> Ma
         tags.append("yssb_full_disk")
     if entity_type in SLEEP_CAPABLE_ENTITIES:
         tags.append("yssb_sleep_capable")
+    if movement_style:
+        tags.append(f"yssb_mv_{movement_style}")
 
     return MappedPet(
         slot_id=slot_id,
@@ -489,6 +598,10 @@ def map_pet(pet: Dict[str, Any], index: int, today: Optional[date] = None) -> Ma
         status_color=status_color,
         countdown_line=countdown_line,
         countdown_color=countdown_color,
+        variant_nbt=variant_nbt,
+        ambient_sound=ambient_sound,
+        eat_sound=eat_sound,
+        movement_style=movement_style,
         tags=tags,
         hunger_reason=hunger_reason,
         load_ratio=load_ratio,
@@ -591,6 +704,9 @@ def map_visitor(card: PublicPetCard, index: int, added_at: str = "", expires_at:
     slot_id = f"vis_{index}"
     species, entity_type = map_species_and_entity(card.species, region=None)
     is_aquatic = entity_type in AQUATIC_ENTITIES
+    variant_nbt = pick_entity_variant(entity_type, seed=f"{species}:{card.name}")
+    ambient_sound, eat_sound = entity_audio(entity_type)
+    movement_style = entity_movement(entity_type)
 
     # 访客没有硬件配置，仅按公开 vitality 温和映射体型与活力（0.85 ~ 1.15）
     vit = card.vitality if card.vitality is not None else 70
@@ -610,6 +726,8 @@ def map_visitor(card: PublicPetCard, index: int, added_at: str = "", expires_at:
         tags.append("yssb_high_load")
     if entity_type in SLEEP_CAPABLE_ENTITIES:
         tags.append("yssb_sleep_capable")
+    if movement_style:
+        tags.append(f"yssb_mv_{movement_style}")
 
     return MappedVisitor(
         slot_id=slot_id,
@@ -622,6 +740,10 @@ def map_visitor(card: PublicPetCard, index: int, added_at: str = "", expires_at:
         is_aquatic=is_aquatic,
         scale=scale,
         max_health=max_health,
+        variant_nbt=variant_nbt,
+        ambient_sound=ambient_sound,
+        eat_sound=eat_sound,
+        movement_style=movement_style,
         tags=tags,
         added_at=added_at,
         expires_at=expires_at,
